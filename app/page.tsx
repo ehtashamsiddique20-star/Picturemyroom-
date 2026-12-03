@@ -34,7 +34,7 @@ export default function Home() {
 
       <section className="section">
         <div className="section-head">
-          <h2>Designed to feel premium, built to stay simple.</h2>
+          <h2>AI interior design that feels premium — and stays simple.</h2>
           <p>Professional results without a complicated process: one photo, one style, one clear next step.</p>
         </div>
         <div className="grid">
