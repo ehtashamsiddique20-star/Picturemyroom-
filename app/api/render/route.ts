@@ -1,14 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
+// Allow up to 60s: the render poll below caps at ~55s.
+export const maxDuration = 60;
+
+// Redesign a room photo via the owner’s fal.ai account (FAL_KEY, server-side only).
 // Uses FLUX Kontext (image editing): the render keeps the room in the photo and
 // restyles it. Polls the queue with a hard cap so a request never hangs.
+// NOTE: fal-ai/flux-pro/kontext takes a single "image_url" (NOT "image_urls") —
+// sending the plural field makes fal complete instantly with a validation
+// error and no image.
 export async function POST(req: NextRequest) {
-  const { prompt, imageUrl } = await req.json();
+  let body: any;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "That request could not be read — please try again." }, { status: 400 });
+  }
+  const { prompt, imageUrl } = body ?? {};
   const key = process.env.FAL_KEY;
-  if (!key) return NextResponse.json({ error: "FAL_KEY not configured" }, { status: 500 });
+  if (!key) return NextResponse.json({ error: "The design service is not configured yet." }, { status: 500 });
   if (!prompt || !imageUrl)
     return NextResponse.json({ error: "prompt and imageUrl are required" }, { status: 400 });
+  if (typeof imageUrl === "string" && imageUrl.length > 6000000)
+    return NextResponse.json({ error: "That photo is too large — please use a smaller photo." }, { status: 413 });
 
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
   const deadline = Date.now() + 55000;
@@ -16,7 +30,7 @@ export async function POST(req: NextRequest) {
     const submit = await fetch("https://queue.fal.run/fal-ai/flux-pro/kontext", {
       method: "POST",
       headers,
-      body: JSON.stringify({ prompt, image_urls: [imageUrl] }),
+      body: JSON.stringify({ prompt, image_url: imageUrl, output_format: "jpeg" }),
     });
     if (!submit.ok)
       return NextResponse.json({ error: `fal rejected the request (${submit.status})` }, { status: 502 });
@@ -29,15 +43,22 @@ export async function POST(req: NextRequest) {
       if (sj.status === "COMPLETED") {
         const out = await fetch(response_url, { headers });
         const oj = await out.json();
-        const url = oj?.images?.[0]?.url;
-        if (!url) return NextResponse.json({ error: "fal returned no image" }, { status: 502 });
+        const url = oj?.images?.[0]?.url || oj?.image?.url || oj?.url;
+        if (!url) {
+          const detail =
+            (Array.isArray(oj?.detail) && oj.detail[0]?.msg) || oj?.detail || oj?.error || "";
+          return NextResponse.json(
+            { error: `fal could not render this photo${detail ? ` (${String(detail).slice(0, 120)})` : ""} — please try again.` },
+            { status: 502 }
+          );
+        }
         return NextResponse.json({ image: url });
       }
       if (sj.status === "FAILED")
-        return NextResponse.json({ error: "fal could not render this photo" }, { status: 502 });
+        return NextResponse.json({ error: "fal could not render this photo — please try again." }, { status: 502 });
     }
-    return NextResponse.json({ error: "Render timed out — please try again" }, { status: 504 });
+    return NextResponse.json({ error: "The design took too long — please try again." }, { status: 504 });
   } catch {
-    return NextResponse.json({ error: "Could not reach fal.ai" }, { status: 502 });
+    return NextResponse.json({ error: "Could not reach the design service — please try again." }, { status: 502 });
   }
 }
