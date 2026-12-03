@@ -23,7 +23,9 @@ async function detectOne(
   imageUrl: string,
   phrase: string,
   headers: Record<string, string>,
-  hardDeadline: number
+  hardDeadline: number,
+  imgW: number,
+  imgH: number
 ): Promise<{ x: number; y: number; area: number } | null> {
   try {
     const submit = await fetch("https://queue.fal.run/fal-ai/florence-2-large/open-vocabulary-detection", {
@@ -44,8 +46,13 @@ async function detectOne(
       const oj = await out.json();
       const boxes: any[] = oj?.results?.bboxes || [];
       if (!boxes.length) return null;
-      let W = Number(oj?.image?.width) || 0;
-      let H = Number(oj?.image?.height) || 0;
+      // The boxes are in the ORIGINAL image's pixel space. Do NOT use the
+      // width/height on Florence's own response image — fal returns that
+      // annotated image downscaled (~55%), which pushed every hotspot to
+      // the bottom-right corner in live testing. Use the render's real
+      // dimensions, passed in from the render step.
+      let W = imgW || Number(oj?.image?.width) || 0;
+      let H = imgH || Number(oj?.image?.height) || 0;
       if (!W || !H) {
         const maxC = Math.max(...boxes.map((b) => Math.max(Number(b.x) + Number(b.w), Number(b.y) + Number(b.h))));
         if (maxC <= 1000) { W = 1000; H = 1000; } else return null;
@@ -73,10 +80,10 @@ async function detectOne(
 // Find the furniture in the finished design and return numbered hotspots as
 // percentage positions on the image. Fail-soft: any problem returns [] and
 // the design itself is never blocked by detection.
-async function detectHotspots(imageUrl: string, headers: Record<string, string>, hardDeadline: number) {
+async function detectHotspots(imageUrl: string, headers: Record<string, string>, hardDeadline: number, imgW: number, imgH: number) {
   const found = await Promise.all(
     PHRASES.map(async ([phrase, piece]) => {
-      const r = await detectOne(imageUrl, phrase, headers, hardDeadline);
+      const r = await detectOne(imageUrl, phrase, headers, hardDeadline, imgW, imgH);
       return r ? { piece, x: r.x, y: r.y, area: r.area } : null;
     })
   );
@@ -128,6 +135,8 @@ export async function POST(req: NextRequest) {
         const out = await fetch(response_url, { headers });
         const oj = await out.json();
         const url = oj?.images?.[0]?.url || oj?.image?.url || oj?.url;
+        const imgW = Number(oj?.images?.[0]?.width) || 0;
+        const imgH = Number(oj?.images?.[0]?.height) || 0;
         if (!url) {
           const detail =
             (Array.isArray(oj?.detail) && oj.detail[0]?.msg) || oj?.detail || oj?.error || "";
@@ -136,7 +145,7 @@ export async function POST(req: NextRequest) {
             { status: 502 }
           );
         }
-        const hotspots = Date.now() < deadline - 4000 ? await detectHotspots(url, headers, deadline + 2000) : [];
+        const hotspots = Date.now() < deadline - 4000 ? await detectHotspots(url, headers, deadline + 2000, imgW, imgH) : [];
         return NextResponse.json({ image: url, hotspots });
       }
       if (sj.status === "FAILED")
