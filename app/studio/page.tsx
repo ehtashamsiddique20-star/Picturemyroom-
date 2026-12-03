@@ -12,7 +12,10 @@ const STYLES = [
 const PIECES = [
   "Sofa", "Armchair", "Coffee table", "Side table", "Rug",
   "Floor lamp", "Table lamp", "Wall art", "Curtains", "Bookshelf",
+  "Plant", "TV stand",
 ];
+
+type Hotspot = { n: number; piece: string; x: number; y: number };
 
 function storeLinks(piece: string, style: string) {
   const q = encodeURIComponent(`${style} ${piece}`.toLowerCase());
@@ -76,18 +79,19 @@ export default function Studio() {
   const [piece, setPiece] = useState(PIECES[0]);
   const [keep, setKeep] = useState("");
   const [remove, setRemove] = useState("");
+  const [hotspots, setHotspots] = useState<Hotspot[]>([]);
   const timer = useRef<any>(null);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
     const url = await shrinkPhoto(f);
-    if (url) { setPhoto(url); setResult(null); setError(null); }
+    if (url) { setPhoto(url); setResult(null); setError(null); setHotspots([]); }
   }
 
   async function generate() {
     if (!photo) return;
-    setBusy(true); setError(null); setResult(null); setSecs(0);
+    setBusy(true); setError(null); setResult(null); setSecs(0); setHotspots([]);
     const t0 = Date.now();
     timer.current = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
     try {
@@ -123,6 +127,9 @@ export default function Studio() {
       if (!data || !data.image)
         throw new Error("The design could not be made — please try again.");
       setResult(data.image);
+      const hs: Hotspot[] = Array.isArray(data.hotspots) ? data.hotspots : [];
+      setHotspots(hs);
+      if (hs.length) setPiece(hs[0].piece);
     } catch (e: any) {
       setError(e.message || "Something went wrong — please try again.");
     } finally {
@@ -211,23 +218,65 @@ export default function Studio() {
         <>
           <div className="row" style={{ marginTop: 26 }}>
             <figure><img src={photo!} alt="Before" style={{ width: "100%", borderRadius: 10 }} /><figcaption>Before</figcaption></figure>
-            <figure><img src={result} alt="Your redesign" style={{ width: "100%", borderRadius: 10 }} /><figcaption>After — {style}</figcaption></figure>
+            <figure>
+              <div style={{ position: "relative" }}>
+                <img src={result} alt="Your redesign" style={{ width: "100%", borderRadius: 10, display: "block" }} />
+                {hotspots.map((h) => (
+                  <button
+                    key={h.n}
+                    aria-label={`Shop the ${h.piece}`}
+                    onClick={() => {
+                      setPiece(h.piece);
+                      document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    style={{
+                      position: "absolute",
+                      left: `${h.x}%`,
+                      top: `${h.y}%`,
+                      transform: "translate(-50%, -50%)",
+                      width: 34,
+                      height: 34,
+                      borderRadius: "50%",
+                      border: "2px solid #ffffff",
+                      background: "linear-gradient(135deg, #6c4dff, #ff5a3c)",
+                      color: "#ffffff",
+                      fontWeight: 800,
+                      fontSize: 16,
+                      cursor: "pointer",
+                      boxShadow: "0 4px 14px rgba(11,16,32,.35)",
+                      zIndex: 2,
+                    }}
+                  >
+                    {h.n}
+                  </button>
+                ))}
+              </div>
+              <figcaption>After — {style}{hotspots.length ? " · Tap a number on the picture to shop that item" : ""}</figcaption>
+            </figure>
           </div>
 
-          <section className="panel" style={{ marginTop: 26 }}>
+          <section className="panel" id="shop" style={{ marginTop: 26 }}>
             <h2 style={{ marginTop: 0 }}>Shop this look</h2>
             <p style={{ color: "#5b6474", fontWeight: 600 }}>
-              Like a piece in your new room? Tap it below, then pick a store.
-              The store page shows the real price — buy it there if you like it.
+              {hotspots.length
+                ? "Every new item in your design has a number on the picture. Tap a number — or tap it in the list — then pick a store to buy that item."
+                : "Like a piece in your new room? Tap it below, then pick a store."}
+              {" "}The store page shows the real price — buy it there if you like it.
               Your budget for the whole room is ${budget}.
             </p>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "16px 0 20px" }}>
-              {PIECES.map((p) => (
-                <button key={p} style={chipStyle(p === piece)} onClick={() => setPiece(p)}>
-                  {p}
-                </button>
-              ))}
+              {hotspots.length
+                ? hotspots.map((h) => (
+                    <button key={h.n} style={chipStyle(h.piece === piece)} onClick={() => setPiece(h.piece)}>
+                      {h.n} · {h.piece}
+                    </button>
+                  ))
+                : PIECES.map((p) => (
+                    <button key={p} style={chipStyle(p === piece)} onClick={() => setPiece(p)}>
+                      {p}
+                    </button>
+                  ))}
             </div>
 
             <p style={{ fontWeight: 800, fontSize: 18, margin: "0 0 10px" }}>Buy the {piece.toLowerCase()} new:</p>
