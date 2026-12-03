@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
-// Browser client (anon key — safe to expose, Row Level Security protects data)
+// Browser client (anon key, safe to expose because Row Level Security protects the data)
 export function supabaseBrowser() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -8,7 +8,7 @@ export function supabaseBrowser() {
   );
 }
 
-// Server client (service_role key — server only, bypasses RLS; never import in client code)
+// Server client (service_role key, server only. It bypasses RLS, so never import it in client code)
 export function supabaseServer() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
