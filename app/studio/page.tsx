@@ -17,9 +17,24 @@ const PIECES = [
 
 type Hotspot = { n: number; piece: string; x: number; y: number };
 
-function storeLinks(piece: string, style: string) {
+const ROOM_TYPES = [
+  "Living room", "Bedroom", "Kitchen", "Dining room",
+  "Home office", "Kids' room", "Other room",
+];
+
+type Country = "CA" | "US";
+
+function storeLinks(piece: string, style: string, country: Country) {
   const q = encodeURIComponent(`${style} ${piece}`.toLowerCase());
   const item = encodeURIComponent(piece.toLowerCase());
+  if (country === "US") {
+    return [
+      { name: "Wayfair", url: `https://www.wayfair.com/keyword.php?keyword=${q}` },
+      { name: "Amazon", url: `https://www.amazon.com/s?k=${q}` },
+      { name: "Walmart", url: `https://www.walmart.com/search?q=${q}` },
+      { name: "IKEA", url: `https://www.ikea.com/us/en/search/?q=${item}` },
+    ];
+  }
   return [
     { name: "Wayfair", url: `https://www.wayfair.ca/keyword.php?keyword=${q}` },
     { name: "Amazon", url: `https://www.amazon.ca/s?k=${q}` },
@@ -79,6 +94,14 @@ export default function Studio() {
   const [piece, setPiece] = useState(PIECES[0]);
   const [keep, setKeep] = useState("");
   const [remove, setRemove] = useState("");
+  const [country, setCountry] = useState<Country>("CA");
+  const [roomType, setRoomType] = useState(ROOM_TYPES[0]);
+  const [notes, setNotes] = useState("");
+  const [colours, setColours] = useState("");
+  const [dimL, setDimL] = useState("");
+  const [dimW, setDimW] = useState("");
+  const [dimH, setDimH] = useState("");
+  const [smallRoom, setSmallRoom] = useState(false);
   const [hotspots, setHotspots] = useState<Hotspot[]>([]);
   const timer = useRef<any>(null);
 
@@ -95,14 +118,25 @@ export default function Studio() {
     const t0 = Date.now();
     timer.current = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
     try {
+      const currency = country === "CA" ? "CAD" : "USD";
+      const dims =
+        dimL.trim() && dimW.trim()
+          ? `The room is about ${dimL.trim()} ft long by ${dimW.trim()} ft wide` +
+            (dimH.trim() ? ` with a ${dimH.trim()} ft ceiling` : "") +
+            ` — keep the furniture proportions realistic for that size. `
+          : "";
       const prompt =
-        `Transform this room into a ${style} room. First remove ALL existing furniture, ` +
+        `Transform this ${roomType.toLowerCase()} into a ${style} ${roomType.toLowerCase()}. First remove ALL existing furniture, ` +
         `wall art, decor and clutter. Keep only the architecture unchanged: same walls, ` +
         `windows, doors, floor, ceiling and camera angle. Then furnish the empty room ` +
         `with brand-new ${style} furniture and decor, styled completely in the ${style} ` +
-        `look, with a total furnishing cost around $${budget}. ` +
+        `look, with a total furnishing cost around $${budget} ${currency}. ` +
+        dims +
+        (notes.trim() ? `About this room and what the owner wants: ${notes.trim()}. ` : "") +
         (keep.trim() ? `Keep these existing items exactly as they are, unchanged: ${keep.trim()}. ` : "") +
         (remove.trim() ? `Remove these items completely, they must not appear: ${remove.trim()}. ` : "") +
+        (colours.trim() ? `Colour preferences: ${colours.trim()}. ` : "") +
+        (smallRoom ? `This is a small room / rental: choose space-saving, multi-use pieces, and make no permanent changes. ` : "") +
         `Finish every part of the room like a complete interior-design project: decorate ` +
         `empty walls with artwork, a mirror or shelves in the style — no wall left bare ` +
         `and plain — and add lighting, cushions, textiles and a plant so the room looks ` +
@@ -176,6 +210,11 @@ export default function Studio() {
         <p>Upload a room photo, choose your style, and create a polished redesign that keeps your room’s layout.</p>
       </section>
       <div className="panel">
+      <label className="lbl" style={{ marginTop: 0 }}>Your country</label>
+      <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
+        <button type="button" style={chipStyle(country === "CA")} onClick={() => setCountry("CA")}>Canada — CAD</button>
+        <button type="button" style={chipStyle(country === "US")} onClick={() => setCountry("US")}>United States — USD</button>
+      </div>
       <div className="drop">
         {photo ? <img src={photo} alt="Your room" /> : <p style={{ color: "#5b6474", fontWeight: 700 }}>Add a photo of your room to start.</p>}
         <div className="upload-actions">
@@ -195,14 +234,44 @@ export default function Studio() {
         {STYLES.map((s) => <option key={s}>{s}</option>)}
       </select>
 
-      <label className="lbl">Room budget (total)</label>
-      <input type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} />
+      <label className="lbl">Room type</label>
+      <select value={roomType} onChange={(e) => setRoomType(e.target.value)}>
+        {ROOM_TYPES.map((s) => <option key={s}>{s}</option>)}
+      </select>
+
+      <label className="lbl">Room budget (total, {country === "CA" ? "CAD" : "USD"})</label>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+        {[500, 1000, 2000, 5000].map((amt) => (
+          <button key={amt} type="button" style={chipStyle(budget === amt)} onClick={() => setBudget(amt)}>
+            ${amt.toLocaleString()}
+          </button>
+        ))}
+      </div>
+      <input type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} aria-label="Custom budget amount" />
 
       <label className="lbl">Anything you want to KEEP, exactly as it is? (you choose — no other app lets you)</label>
       <input type="text" value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Example: my sofa, the wooden bookcase" />
 
       <label className="lbl">Anything you want REMOVED?</label>
       <input type="text" value={remove} onChange={(e) => setRemove(e.target.value)} placeholder="Example: the old TV, the clutter on the table" />
+
+      <label className="lbl">Describe your room or what you want (optional)</label>
+      <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Example: need a reading corner and storage for kids' toys" />
+
+      <label className="lbl">Colours you love or want to avoid (optional)</label>
+      <input type="text" value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Example: love sage and cream, avoid grey" />
+
+      <label className="lbl">Room size in feet (optional)</label>
+      <div style={{ display: "flex", gap: 10 }}>
+        <input type="number" min={0} value={dimL} onChange={(e) => setDimL(e.target.value)} placeholder="Length" aria-label="Room length in feet" />
+        <input type="number" min={0} value={dimW} onChange={(e) => setDimW(e.target.value)} placeholder="Width" aria-label="Room width in feet" />
+        <input type="number" min={0} value={dimH} onChange={(e) => setDimH(e.target.value)} placeholder="Height" aria-label="Room height in feet" />
+      </div>
+
+      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, fontWeight: 600, cursor: "pointer" }}>
+        <input type="checkbox" checked={smallRoom} onChange={(e) => setSmallRoom(e.target.checked)} style={{ marginTop: 4, width: 18, height: 18 }} />
+        <span>Small room / rental-friendly — space-saving pieces, no permanent changes</span>
+      </label>
 
       <div style={{ marginTop: 22 }}>
         <button className="cta" disabled={!photo || busy} onClick={generate}>
@@ -262,7 +331,7 @@ export default function Studio() {
                 ? "Every new item in your design has a number on the picture. Tap a number — or tap it in the list — then pick a store to buy that item."
                 : "Like a piece in your new room? Tap it below, then pick a store."}
               {" "}The store page shows the real price — buy it there if you like it.
-              Your budget for the whole room is ${budget}.
+              Your budget for the whole room is ${budget.toLocaleString()} {country === "CA" ? "CAD" : "USD"}.
             </p>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "16px 0 20px" }}>
@@ -281,7 +350,7 @@ export default function Studio() {
 
             <p style={{ fontWeight: 800, fontSize: 18, margin: "0 0 10px" }}>Buy the {piece.toLowerCase()} new:</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-              {storeLinks(piece, style).map((s) => (
+              {storeLinks(piece, style, country).map((s) => (
                 <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" style={storeBtn}>
                   {s.name} →
                 </a>
