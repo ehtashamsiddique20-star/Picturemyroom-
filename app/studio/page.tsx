@@ -6,6 +6,39 @@ const STYLES = [
   "Traditional", "South Asian", "Warm Minimalist", "Budget-friendly",
 ];
 
+// Shrink the photo before it is sent: full-size phone photos are several MB,
+// and the server rejects requests over ~4.5 MB. A 1280px JPEG is plenty for a
+// redesign and keeps the request small and fast.
+function shrinkPhoto(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const raw = new FileReader();
+    raw.onload = () => {
+      const rawUrl = raw.result as string;
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const max = 1280;
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          if (scale === 1 && file.size < 1500000) return resolve(rawUrl);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return resolve(rawUrl);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.82));
+        } catch {
+          resolve(rawUrl);
+        }
+      };
+      img.onerror = () => resolve(rawUrl);
+      img.src = rawUrl;
+    };
+    raw.onerror = () => resolve("");
+    raw.readAsDataURL(file);
+  });
+}
+
 export default function Studio() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [style, setStyle] = useState(STYLES[0]);
@@ -16,12 +49,11 @@ export default function Studio() {
   const [secs, setSecs] = useState(0);
   const timer = useRef<any>(null);
 
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
-    const r = new FileReader();
-    r.onload = () => { setPhoto(r.result as string); setResult(null); setError(null); };
-    r.readAsDataURL(f);
+    const url = await shrinkPhoto(f);
+    if (url) { setPhoto(url); setResult(null); setError(null); }
   }
 
   async function generate() {
@@ -39,11 +71,22 @@ export default function Studio() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, imageUrl: photo }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Render failed");
+      // Read as text first: some failures (e.g. photo too large) come back as
+      // plain text, and parsing them as JSON is what produced the old
+      // "Unexpected token ... is not valid JSON" message.
+      const text = await res.text();
+      let data: any = null;
+      try { data = JSON.parse(text); } catch { /* not JSON — handled below */ }
+      if (!res.ok) {
+        if (res.status === 413)
+          throw new Error("That photo is too large. Please try a different photo.");
+        throw new Error((data && data.error) || "The design could not be made — please try again.");
+      }
+      if (!data || !data.image)
+        throw new Error("The design could not be made — please try again.");
       setResult(data.image);
     } catch (e: any) {
-      setError(e.message || "Something went wrong");
+      setError(e.message || "Something went wrong — please try again.");
     } finally {
       clearInterval(timer.current);
       setBusy(false);
