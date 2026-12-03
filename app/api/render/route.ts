@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const maxDuration = 60;
 
 // The pieces to look for in a finished design: [phrase to ask the vision
-// model for, canonical shop piece]. One detection call per phrase — a single
+// model for, canonical shop piece]. One detection call per phrase. A single
 // combined call was tested live and found only one item, badly placed.
 const PHRASES: [string, string][] = [
   ["sofa", "Sofa"],
@@ -47,7 +47,7 @@ async function detectOne(
       const boxes: any[] = oj?.results?.bboxes || [];
       if (!boxes.length) return null;
       // The boxes are in the ORIGINAL image's pixel space. Do NOT use the
-      // width/height on Florence's own response image — fal returns that
+      // width/height on Florence's own response image, because fal returns that
       // annotated image downscaled (~55%), which pushed every hotspot to
       // the bottom-right corner in live testing. Use the render's real
       // dimensions, passed in from the render step.
@@ -97,15 +97,15 @@ async function detectHotspots(imageUrl: string, headers: Record<string, string>,
 // Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
 // Uses FLUX Kontext (image editing): the render keeps the room in the photo and
 // restyles it. Polls the queue with a hard cap so a request never hangs.
-// NOTE: fal-ai/flux-pro/kontext takes a single "image_url" (NOT "image_urls") —
-// sending the plural field makes fal complete instantly with a validation
+// NOTE: fal-ai/flux-pro/kontext takes a single "image_url" (NOT "image_urls").
+// Sending the plural field makes fal complete instantly with a validation
 // error and no image.
 export async function POST(req: NextRequest) {
   let body: any;
   try {
     body = await req.json();
   } catch {
-    return NextResponse.json({ error: "That request could not be read — please try again." }, { status: 400 });
+    return NextResponse.json({ error: "That request could not be read. Please try again." }, { status: 400 });
   }
   const { prompt, imageUrl } = body ?? {};
   const key = process.env.FAL_KEY;
@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
   if (!prompt || !imageUrl)
     return NextResponse.json({ error: "prompt and imageUrl are required" }, { status: 400 });
   if (typeof imageUrl === "string" && imageUrl.length > 6000000)
-    return NextResponse.json({ error: "That photo is too large — please use a smaller photo." }, { status: 413 });
+    return NextResponse.json({ error: "That photo is too large. Please use a smaller photo." }, { status: 413 });
 
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
   const deadline = Date.now() + 55000;
@@ -141,7 +141,7 @@ export async function POST(req: NextRequest) {
           const detail =
             (Array.isArray(oj?.detail) && oj.detail[0]?.msg) || oj?.detail || oj?.error || "";
           return NextResponse.json(
-            { error: `fal could not render this photo${detail ? ` (${String(detail).slice(0, 120)})` : ""} — please try again.` },
+            { error: `fal could not render this photo${detail ? ` (${String(detail).slice(0, 120)})` : ""}. Please try again.` },
             { status: 502 }
           );
         }
@@ -149,10 +149,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ image: url, hotspots });
       }
       if (sj.status === "FAILED")
-        return NextResponse.json({ error: "fal could not render this photo — please try again." }, { status: 502 });
+        return NextResponse.json({ error: "fal could not render this photo. Please try again." }, { status: 502 });
     }
-    return NextResponse.json({ error: "The design took too long — please try again." }, { status: 504 });
+    return NextResponse.json({ error: "The design took too long. Please try again." }, { status: 504 });
   } catch {
-    return NextResponse.json({ error: "Could not reach the design service — please try again." }, { status: 502 });
+    return NextResponse.json({ error: "Could not reach the design service. Please try again." }, { status: 502 });
   }
 }
