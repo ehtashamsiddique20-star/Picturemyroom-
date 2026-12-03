@@ -52,15 +52,19 @@ export default function Studio() {
 
   return (
     <main className="wrap">
-      <h1 style={{ marginTop: 0 }}>Studio</h1>
+      <section className="studio-hero">
+        <h1>Design Studio</h1>
+        <p>Upload a room photo, choose your style, and create a polished redesign that keeps your room’s layout.</p>
+      </section>
+      <div className="panel">
       <div className="drop">
-        {photo ? <img src={photo} alt="Your room" /> : <p style={{ color: "#5c5c5c" }}>Add a photo of your room to start.</p>}
-        <div style={{ marginTop: 14, display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+        {photo ? <img src={photo} alt="Your room" /> : <p style={{ color: "#5b6474", fontWeight: 700 }}>Add a photo of your room to start.</p>}
+        <div className="upload-actions">
           <label className="cta" style={{ cursor: "pointer" }}>
             Take a photo
             <input type="file" accept="image/*" capture="environment" hidden onChange={onFile} />
           </label>
-          <label className="cta" style={{ cursor: "pointer", background: "#444" }}>
+          <label className="cta btn-dark" style={{ cursor: "pointer" }}>
             Upload a photo
             <input type="file" accept="image/*" hidden onChange={onFile} />
           </label>
@@ -84,6 +88,7 @@ export default function Studio() {
 
       {error && <div className="err">{error}</div>}
 
+      </div>
       {result && (
         <div className="row" style={{ marginTop: 26 }}>
           <figure><img src={photo!} alt="Before" style={{ width: "100%", borderRadius: 10 }} /><figcaption>Before</figcaption></figure>
@@ -92,4 +97,4 @@ export default function Studio() {
       )}
     </main>
   );
-                   }
+}
