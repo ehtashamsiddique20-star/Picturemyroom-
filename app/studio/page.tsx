@@ -7,7 +7,7 @@ const STYLES = [
 ];
 
 // The pieces a visitor can shop from their design. Tapping a piece opens the
-// stores' own search pages for that piece in the chosen style — real store
+// stores' own search pages for that piece in the chosen style - real store
 // pages with the store's real prices. We never invent a product or a price.
 const PIECES = [
   "Sofa", "Armchair", "Coffee table", "Side table", "Rug",
@@ -123,7 +123,7 @@ export default function Studio() {
         dimL.trim() && dimW.trim()
           ? `The room is about ${dimL.trim()} ft long by ${dimW.trim()} ft wide` +
             (dimH.trim() ? ` with a ${dimH.trim()} ft ceiling` : "") +
-            ` — keep the furniture proportions realistic for that size. `
+            ` - keep the furniture proportions realistic for that size. `
           : "";
       const prompt =
         `Transform this ${roomType.toLowerCase()} into a ${style} ${roomType.toLowerCase()}. First remove ALL existing furniture, ` +
@@ -138,8 +138,8 @@ export default function Studio() {
         (colours.trim() ? `Colour preferences: ${colours.trim()}. ` : "") +
         (smallRoom ? `This is a small room / rental: choose space-saving, multi-use pieces, and make no permanent changes. ` : "") +
         `Finish every part of the room like a complete interior-design project: decorate ` +
-        `empty walls with artwork, a mirror or shelves in the style — no wall left bare ` +
-        `and plain — and add lighting, cushions, textiles and a plant so the room looks ` +
+        `empty walls with artwork, a mirror or shelves in the style - no wall left bare ` +
+        `and plain - and add lighting, cushions, textiles and a plant so the room looks ` +
         `finished and lived-in. Bright natural light, photorealistic interior-design ` +
         `magazine photo.`;
       const res = await fetch("/api/render", {
@@ -152,20 +152,20 @@ export default function Studio() {
       // "Unexpected token ... is not valid JSON" message.
       const text = await res.text();
       let data: any = null;
-      try { data = JSON.parse(text); } catch { /* not JSON — handled below */ }
+      try { data = JSON.parse(text); } catch { /* not JSON - handled below */ }
       if (!res.ok) {
         if (res.status === 413)
           throw new Error("That photo is too large. Please try a different photo.");
-        throw new Error((data && data.error) || "The design could not be made — please try again.");
+        throw new Error((data && data.error) || "The design could not be made - please try again.");
       }
       if (!data || !data.image)
-        throw new Error("The design could not be made — please try again.");
+        throw new Error("The design could not be made - please try again.");
       setResult(data.image);
       const hs: Hotspot[] = Array.isArray(data.hotspots) ? data.hotspots : [];
       setHotspots(hs);
       if (hs.length) setPiece(hs[0].piece);
     } catch (e: any) {
-      setError(e.message || "Something went wrong — please try again.");
+      setError(e.message || "Something went wrong - please try again.");
     } finally {
       clearInterval(timer.current);
       setBusy(false);
@@ -212,8 +212,8 @@ export default function Studio() {
       <div className="panel">
       <label className="lbl" style={{ marginTop: 0 }}>Your country</label>
       <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
-        <button type="button" style={chipStyle(country === "CA")} onClick={() => setCountry("CA")}>Canada — CAD</button>
-        <button type="button" style={chipStyle(country === "US")} onClick={() => setCountry("US")}>United States — USD</button>
+        <button type="button" style={chipStyle(country === "CA")} onClick={() => setCountry("CA")}>Canada - CAD</button>
+        <button type="button" style={chipStyle(country === "US")} onClick={() => setCountry("US")}>United States - USD</button>
       </div>
       <div className="drop">
         {photo ? <img src={photo} alt="Your room" /> : <p style={{ color: "#5b6474", fontWeight: 700 }}>Add a photo of your room to start.</p>}
@@ -249,7 +249,7 @@ export default function Studio() {
       </div>
       <input type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} aria-label="Custom budget amount" />
 
-      <label className="lbl">Anything you want to KEEP, exactly as it is? (you choose — no other app lets you)</label>
+      <label className="lbl">Anything you want to KEEP, exactly as it is?</label>
       <input type="text" value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Example: my sofa, the wooden bookcase" />
 
       <label className="lbl">Anything you want REMOVED?</label>
@@ -270,14 +270,14 @@ export default function Studio() {
 
       <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, fontWeight: 600, cursor: "pointer" }}>
         <input type="checkbox" checked={smallRoom} onChange={(e) => setSmallRoom(e.target.checked)} style={{ marginTop: 4, width: 18, height: 18 }} />
-        <span>Small room / rental-friendly — space-saving pieces, no permanent changes</span>
+        <span>Small room / rental-friendly - space-saving pieces, no permanent changes</span>
       </label>
 
       <div style={{ marginTop: 22 }}>
         <button className="cta" disabled={!photo || busy} onClick={generate}>
-          {busy ? "Designing…" : "Quick design — free"}
+          {busy ? "Designing…" : "Quick design - free"}
         </button>
-        {busy && <span className="timer"> {secs}s — good designs take a few seconds.</span>}
+        {busy && <span className="timer"> {secs}s - good designs take a few seconds.</span>}
       </div>
 
       {error && <div className="err">{error}</div>}
@@ -320,7 +320,7 @@ export default function Studio() {
                   </button>
                 ))}
               </div>
-              <figcaption>After — {style}{hotspots.length ? " · Tap a number on the picture to shop that item" : ""}</figcaption>
+              <figcaption>After - {style}{hotspots.length ? " · Tap a number on the picture to shop that item" : ""}</figcaption>
             </figure>
           </div>
 
@@ -328,9 +328,9 @@ export default function Studio() {
             <h2 style={{ marginTop: 0 }}>Shop this look</h2>
             <p style={{ color: "#5b6474", fontWeight: 600 }}>
               {hotspots.length
-                ? "Every new item in your design has a number on the picture. Tap a number — or tap it in the list — then pick a store to buy that item."
+                ? "Every new item in your design has a number on the picture. Tap a number - or tap it in the list - then pick a store to buy that item."
                 : "Like a piece in your new room? Tap it below, then pick a store."}
-              {" "}The store page shows the real price — buy it there if you like it.
+              {" "}The store page shows the real price - buy it there if you like it.
               Your budget for the whole room is ${budget.toLocaleString()} {country === "CA" ? "CAD" : "USD"}.
             </p>
 
@@ -367,7 +367,7 @@ export default function Studio() {
             </div>
 
             <p style={{ color: "#5b6474", fontWeight: 600, marginTop: 20 }}>
-              Tip: open two or three stores and compare the same piece — prices
+              Tip: open two or three stores and compare the same piece - prices
               for the same item can differ a lot.
             </p>
           </section>
