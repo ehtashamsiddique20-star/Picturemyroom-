@@ -71,23 +71,26 @@ export default function Studio() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, imageUrl: photo }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Render failed");
+      // Read as text first: some failures (e.g. photo too large) come back as
+      // plain text, and parsing them as JSON is what produced the old
+      // "Unexpected token ... is not valid JSON" message.
+      const text = await res.text();
+      let data: any = null;
+      try { data = JSON.parse(text); } catch { /* not JSON — handled below */ }
+      if (!res.ok) {
+        if (res.status === 413)
+          throw new Error("That photo is too large. Please try a different photo.");
+        throw new Error((data && data.error) || "The design could not be made — please try again.");
+      }
+      if (!data || !data.image)
+        throw new Error("The design could not be made — please try again.");
       setResult(data.image);
     } catch (e: any) {
-      setError(e.message || "Something went wrong");
+      setError(e.message || "Something went wrong — please try again.");
     } finally {
       clearInterval(timer.current);
       setBusy(false);
     }
-  }
-
-  function download() {
-    if (!result) return;
-    const a = document.createElement("a");
-    a.href = result;
-    a.download = "picturemyroom-design.jpg";
-    a.click();
   }
 
   return (
@@ -97,52 +100,44 @@ export default function Studio() {
         <p>Upload a room photo, choose your style, and create a polished redesign that keeps your room’s layout.</p>
       </section>
       <div className="panel">
-        <p className="step-label"><span>1</span>Add your room photo</p>
-        <div className="drop">
-          {photo ? <img className="result-img" src={photo} alt="Your room" /> : <><p className="drop-empty">Add a photo of your room to start.</p><p className="drop-hint">Use a clear, well-lit photo for the best redesign.</p></>}
-          <div className="upload-actions">
-            <label className="cta">
-              Take a photo
-              <input type="file" accept="image/*" capture="environment" hidden onChange={onFile} />
-            </label>
-            <label className="cta btn-dark">
-              Upload a photo
-              <input type="file" accept="image/*" hidden onChange={onFile} />
-            </label>
-          </div>
+      <div className="drop">
+        {photo ? <img src={photo} alt="Your room" /> : <p style={{ color: "#5b6474", fontWeight: 700 }}>Add a photo of your room to start.</p>}
+        <div className="upload-actions">
+          <label className="cta" style={{ cursor: "pointer" }}>
+            Take a photo
+            <input type="file" accept="image/*" capture="environment" hidden onChange={onFile} />
+          </label>
+          <label className="cta btn-dark" style={{ cursor: "pointer" }}>
+            Upload a photo
+            <input type="file" accept="image/*" hidden onChange={onFile} />
+          </label>
         </div>
-
-        <p className="step-label"><span>2</span>Pick a style &amp; budget</p>
-        <label className="lbl">Style</label>
-        <select value={style} onChange={(e) => setStyle(e.target.value)}>
-          {STYLES.map((s) => <option key={s}>{s}</option>)}
-        </select>
-
-        <label className="lbl">Room budget (total)</label>
-        <input type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} />
-
-        <div className="studio-actions">
-          <button className="cta" disabled={!photo || busy} onClick={generate}>
-            {busy ? "Designing…" : "Quick design — free"}
-          </button>
-          {busy && <span className="timer">{secs}s — good designs take a few seconds.</span>}
-        </div>
-
-        {error && <div className="err">{error}</div>}
-
-        {result && (
-          <div className="result-block">
-            <p className="step-label"><span>3</span>Your redesign</p>
-            <div className="row result-row">
-              <figure><img className="result-img" src={photo!} alt="Before" /><figcaption>Before</figcaption></figure>
-              <figure><img className="result-img" src={result} alt="Your redesign" /><figcaption>After — {style}</figcaption></figure>
-            </div>
-            <div className="studio-actions">
-              <button className="cta" onClick={download}>Download design</button>
-            </div>
-          </div>
-        )}
       </div>
+
+      <label className="lbl">Style</label>
+      <select value={style} onChange={(e) => setStyle(e.target.value)}>
+        {STYLES.map((s) => <option key={s}>{s}</option>)}
+      </select>
+
+      <label className="lbl">Room budget (total)</label>
+      <input type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} />
+
+      <div style={{ marginTop: 22 }}>
+        <button className="cta" disabled={!photo || busy} onClick={generate}>
+          {busy ? "Designing…" : "Quick design — free"}
+        </button>
+        {busy && <span className="timer"> {secs}s — good designs take a few seconds.</span>}
+      </div>
+
+      {error && <div className="err">{error}</div>}
+
+      </div>
+      {result && (
+        <div className="row" style={{ marginTop: 26 }}>
+          <figure><img src={photo!} alt="Before" style={{ width: "100%", borderRadius: 10 }} /><figcaption>Before</figcaption></figure>
+          <figure><img src={result} alt="Your redesign" style={{ width: "100%", borderRadius: 10 }} /><figcaption>After — {style}</figcaption></figure>
+        </div>
+      )}
     </main>
   );
 }
