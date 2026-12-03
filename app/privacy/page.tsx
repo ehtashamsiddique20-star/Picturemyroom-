@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy & Affiliate Disclosure — PictureMyRoom",
+  title: "Privacy Policy & Affiliate Disclosure",
   description:
     "How PictureMyRoom handles your room photos and data, plus our affiliate disclosure: product links may earn us a commission at no extra cost to you.",
 };
