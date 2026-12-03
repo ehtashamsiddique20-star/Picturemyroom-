@@ -3,83 +3,88 @@ import { NextRequest, NextResponse } from "next/server";
 // Allow up to 60s: the render poll below caps at ~55s.
 export const maxDuration = 60;
 
-// Map a detected label to one of the shop's canonical pieces.
-function canonicalPiece(label: string): string | null {
-  const l = label.toLowerCase();
-  if (l.includes("sofa") || l.includes("couch")) return "Sofa";
-  if (l.includes("coffee table")) return "Coffee table";
-  if (l.includes("side table") || l.includes("end table")) return "Side table";
-  if (l.includes("floor lamp")) return "Floor lamp";
-  if (l.includes("table lamp") || l.includes("lamp")) return "Table lamp";
-  if (l.includes("armchair") || l.includes("chair")) return "Armchair";
-  if (l.includes("rug") || l.includes("carpet")) return "Rug";
-  if (l.includes("picture") || l.includes("painting") || l.includes("wall art") || l.includes("frame")) return "Wall art";
-  if (l.includes("curtain")) return "Curtains";
-  if (l.includes("plant")) return "Plant";
-  if (l.includes("bookshelf") || l.includes("bookcase") || l.includes("shelf")) return "Bookshelf";
-  if (l.includes("tv stand") || l.includes("television") || l.includes("tv")) return "TV stand";
-  return null;
-}
+// The pieces to look for in a finished design: [phrase to ask the vision
+// model for, canonical shop piece]. One detection call per phrase — a single
+// combined call was tested live and found only one item, badly placed.
+const PHRASES: [string, string][] = [
+  ["sofa", "Sofa"],
+  ["armchair", "Armchair"],
+  ["coffee table", "Coffee table"],
+  ["side table", "Side table"],
+  ["rug", "Rug"],
+  ["floor lamp", "Floor lamp"],
+  ["wall art", "Wall art"],
+  ["curtains", "Curtains"],
+];
 
-// Find the furniture in the finished design (Florence-2 open-vocabulary
-// detection on the owner's fal account) and return numbered hotspots as
-// percentage positions on the image. Fail-soft: any problem returns [] and
-// the design itself is never blocked by detection.
-async function detectHotspots(imageUrl: string, headers: Record<string, string>, hardDeadline: number) {
+// One Florence-2 open-vocabulary detection for a single phrase. Returns the
+// centre of the largest matching box as image percentages, or null.
+async function detectOne(
+  imageUrl: string,
+  phrase: string,
+  headers: Record<string, string>,
+  hardDeadline: number
+): Promise<{ x: number; y: number; area: number } | null> {
   try {
     const submit = await fetch("https://queue.fal.run/fal-ai/florence-2-large/open-vocabulary-detection", {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        image_url: imageUrl,
-        text_input:
-          "sofa, armchair, coffee table, side table, rug, floor lamp, table lamp, wall art, picture frame, curtains, plant, bookshelf, tv stand",
-      }),
+      body: JSON.stringify({ image_url: imageUrl, text_input: phrase }),
     });
-    if (!submit.ok) return [];
+    if (!submit.ok) return null;
     const { status_url, response_url } = await submit.json();
-    const deadline = Math.min(Date.now() + 25000, hardDeadline);
+    const deadline = Math.min(Date.now() + 20000, hardDeadline);
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise((r) => setTimeout(r, 1500));
       const st = await fetch(status_url, { headers });
       const sj = await st.json();
-      if (sj.status === "FAILED") return [];
+      if (sj.status === "FAILED") return null;
       if (sj.status !== "COMPLETED") continue;
       const out = await fetch(response_url, { headers });
       const oj = await out.json();
       const boxes: any[] = oj?.results?.bboxes || [];
-      if (!boxes.length) return [];
+      if (!boxes.length) return null;
       let W = Number(oj?.image?.width) || 0;
       let H = Number(oj?.image?.height) || 0;
       if (!W || !H) {
-        const maxC = Math.max(...boxes.map((b) => Math.max(b.x + b.w, b.y + b.h)));
-        if (maxC <= 1000) { W = 1000; H = 1000; } else return [];
+        const maxC = Math.max(...boxes.map((b) => Math.max(Number(b.x) + Number(b.w), Number(b.y) + Number(b.h))));
+        if (maxC <= 1000) { W = 1000; H = 1000; } else return null;
       }
-      const best = new Map<string, { piece: string; x: number; y: number; area: number }>();
+      let best: { x: number; y: number; area: number } | null = null;
       for (const b of boxes) {
-        const piece = canonicalPiece(String(b.label || ""));
-        if (!piece) continue;
         const area = (Number(b.w) || 0) * (Number(b.h) || 0);
-        const prev = best.get(piece);
-        if (prev && prev.area >= area) continue;
+        if (best && best.area >= area) continue;
         const cx = ((Number(b.x) + Number(b.w) / 2) / W) * 100;
         const cy = ((Number(b.y) + Number(b.h) / 2) / H) * 100;
-        best.set(piece, {
-          piece,
+        best = {
           x: Math.min(96, Math.max(4, Math.round(cx))),
           y: Math.min(96, Math.max(4, Math.round(cy))),
           area,
-        });
+        };
       }
-      return Array.from(best.values())
-        .sort((a, b) => b.area - a.area)
-        .slice(0, 8)
-        .map((h, i) => ({ n: i + 1, piece: h.piece, x: h.x, y: h.y }));
+      return best;
     }
-    return [];
+    return null;
   } catch {
-    return [];
+    return null;
   }
+}
+
+// Find the furniture in the finished design and return numbered hotspots as
+// percentage positions on the image. Fail-soft: any problem returns [] and
+// the design itself is never blocked by detection.
+async function detectHotspots(imageUrl: string, headers: Record<string, string>, hardDeadline: number) {
+  const found = await Promise.all(
+    PHRASES.map(async ([phrase, piece]) => {
+      const r = await detectOne(imageUrl, phrase, headers, hardDeadline);
+      return r ? { piece, x: r.x, y: r.y, area: r.area } : null;
+    })
+  );
+  return found
+    .filter((h): h is { piece: string; x: number; y: number; area: number } => h !== null)
+    .sort((a, b) => b.area - a.area)
+    .slice(0, 8)
+    .map((h, i) => ({ n: i + 1, piece: h.piece, x: h.x, y: h.y }));
 }
 
 // Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
