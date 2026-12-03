@@ -74,6 +74,8 @@ export default function Studio() {
   const [busy, setBusy] = useState(false);
   const [secs, setSecs] = useState(0);
   const [piece, setPiece] = useState(PIECES[0]);
+  const [keep, setKeep] = useState("");
+  const [remove, setRemove] = useState("");
   const timer = useRef<any>(null);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -90,14 +92,26 @@ export default function Studio() {
     timer.current = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
     try {
       const prompt =
-        `Redesign this exact room in ${style} style. Keep the same walls, windows, doors, ` +
-        `camera angle and layout. Replace the furniture and decor with ${style} pieces. ` +
-        `Total furnishing budget around $${budget}. Photorealistic interior photo.`;
+        `Transform this room into a ${style} room. First remove ALL existing furniture, ` +
+        `wall art, decor and clutter. Keep only the architecture unchanged: same walls, ` +
+        `windows, doors, floor, ceiling and camera angle. Then furnish the empty room ` +
+        `with brand-new ${style} furniture and decor, styled completely in the ${style} ` +
+        `look, with a total furnishing cost around $${budget}. ` +
+        (keep.trim() ? `Keep these existing items exactly as they are, unchanged: ${keep.trim()}. ` : "") +
+        (remove.trim() ? `Remove these items completely, they must not appear: ${remove.trim()}. ` : "") +
+        `Finish every part of the room like a complete interior-design project: decorate ` +
+        `empty walls with artwork, a mirror or shelves in the style — no wall left bare ` +
+        `and plain — and add lighting, cushions, textiles and a plant so the room looks ` +
+        `finished and lived-in. Bright natural light, photorealistic interior-design ` +
+        `magazine photo.`;
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, imageUrl: photo }),
       });
+      // Read as text first: some failures (e.g. photo too large) come back as
+      // plain text, and parsing them as JSON is what produced the old
+      // "Unexpected token ... is not valid JSON" message.
       const text = await res.text();
       let data: any = null;
       try { data = JSON.parse(text); } catch { /* not JSON — handled below */ }
@@ -176,6 +190,12 @@ export default function Studio() {
 
       <label className="lbl">Room budget (total)</label>
       <input type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} />
+
+      <label className="lbl">Anything you want to KEEP, exactly as it is? (you choose — no other app lets you)</label>
+      <input type="text" value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Example: my sofa, the wooden bookcase" />
+
+      <label className="lbl">Anything you want REMOVED?</label>
+      <input type="text" value={remove} onChange={(e) => setRemove(e.target.value)} placeholder="Example: the old TV, the clutter on the table" />
 
       <div style={{ marginTop: 22 }}>
         <button className="cta" disabled={!photo || busy} onClick={generate}>
