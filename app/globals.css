@@ -62,6 +62,10 @@ h1,h2,h3,.logo{font-family:var(--font-poppins,Poppins),ui-sans-serif,system-ui,s
 .section-head p{color:var(--muted);margin:0;font-size:1.05rem}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:26px;box-shadow:var(--shadow-sm);transition:transform .2s,box-shadow .2s}
+
+.flow-room .hotspot:nth-child(9){left:20%;top:34%;right:auto;bottom:auto}
+.flow-room .hotspot:nth-child(10){right:24%;top:52%;left:auto;bottom:auto}
+.flow-room .hotspot:nth-child(11){left:38%;bottom:18%;right:auto;top:auto}
 .card:hover{transform:translateY(-4px);box-shadow:var(--shadow)}
 .card h3{margin:14px 0 8px;font-size:1.12rem}.card p{margin:0;color:var(--muted)}
 .icon{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--terra-soft);color:var(--terra-dark);font-size:1.25rem;font-weight:800}
