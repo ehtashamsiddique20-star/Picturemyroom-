@@ -1,3 +1,11 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Privacy Policy & Affiliate Disclosure — PictureMyRoom",
+  description:
+    "How PictureMyRoom handles your room photos and data, plus our affiliate disclosure: product links may earn us a commission at no extra cost to you.",
+};
+
 export default function Privacy() {
   return (
     <main style={{ maxWidth: 760, margin: "0 auto", padding: "48px 24px", lineHeight: 1.7 }}>
