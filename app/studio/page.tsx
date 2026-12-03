@@ -6,6 +6,32 @@ const STYLES = [
   "Traditional", "South Asian", "Warm Minimalist", "Budget-friendly",
 ];
 
+// The pieces a visitor can shop from their design. Tapping a piece opens the
+// stores' own search pages for that piece in the chosen style — real store
+// pages with the store's real prices. We never invent a product or a price.
+const PIECES = [
+  "Sofa", "Armchair", "Coffee table", "Side table", "Rug",
+  "Floor lamp", "Table lamp", "Wall art", "Curtains", "Bookshelf",
+];
+
+function storeLinks(piece: string, style: string) {
+  const q = encodeURIComponent(`${style} ${piece}`.toLowerCase());
+  const item = encodeURIComponent(piece.toLowerCase());
+  return [
+    { name: "Wayfair", url: `https://www.wayfair.ca/keyword.php?keyword=${q}` },
+    { name: "Amazon", url: `https://www.amazon.ca/s?k=${q}` },
+    { name: "Walmart", url: `https://www.walmart.ca/search?q=${q}` },
+    { name: "IKEA", url: `https://www.ikea.com/ca/en/search/?q=${item}` },
+  ];
+}
+
+function usedLinks(piece: string) {
+  const item = encodeURIComponent(piece.toLowerCase());
+  return [
+    { name: "Facebook Marketplace", url: `https://www.facebook.com/marketplace/search/?query=${item}` },
+  ];
+}
+
 // Shrink the photo before it is sent: full-size phone photos are several MB,
 // and the server rejects requests over ~4.5 MB. A 1280px JPEG is plenty for a
 // redesign and keeps the request small and fast.
@@ -47,6 +73,7 @@ export default function Studio() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [secs, setSecs] = useState(0);
+  const [piece, setPiece] = useState(PIECES[0]);
   const timer = useRef<any>(null);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -71,9 +98,6 @@ export default function Studio() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, imageUrl: photo }),
       });
-      // Read as text first: some failures (e.g. photo too large) come back as
-      // plain text, and parsing them as JSON is what produced the old
-      // "Unexpected token ... is not valid JSON" message.
       const text = await res.text();
       let data: any = null;
       try { data = JSON.parse(text); } catch { /* not JSON — handled below */ }
@@ -92,6 +116,37 @@ export default function Studio() {
       setBusy(false);
     }
   }
+
+  const chipStyle = (active: boolean): React.CSSProperties => ({
+    padding: "12px 18px",
+    borderRadius: 999,
+    border: active ? "2px solid #4326c9" : "2px solid #d9d9e6",
+    background: active ? "#efeaff" : "#ffffff",
+    fontWeight: 700,
+    fontSize: 16,
+    cursor: "pointer",
+  });
+
+  const storeBtn: React.CSSProperties = {
+    display: "inline-block",
+    padding: "12px 20px",
+    borderRadius: 12,
+    background: "#0b1020",
+    color: "#ffffff",
+    fontWeight: 700,
+    textDecoration: "none",
+  };
+
+  const usedBtn: React.CSSProperties = {
+    display: "inline-block",
+    padding: "12px 20px",
+    borderRadius: 12,
+    background: "#ffffff",
+    color: "#0b1020",
+    border: "2px solid #0b1020",
+    fontWeight: 700,
+    textDecoration: "none",
+  };
 
   return (
     <main className="wrap">
@@ -133,10 +188,52 @@ export default function Studio() {
 
       </div>
       {result && (
-        <div className="row" style={{ marginTop: 26 }}>
-          <figure><img src={photo!} alt="Before" style={{ width: "100%", borderRadius: 10 }} /><figcaption>Before</figcaption></figure>
-          <figure><img src={result} alt="Your redesign" style={{ width: "100%", borderRadius: 10 }} /><figcaption>After — {style}</figcaption></figure>
-        </div>
+        <>
+          <div className="row" style={{ marginTop: 26 }}>
+            <figure><img src={photo!} alt="Before" style={{ width: "100%", borderRadius: 10 }} /><figcaption>Before</figcaption></figure>
+            <figure><img src={result} alt="Your redesign" style={{ width: "100%", borderRadius: 10 }} /><figcaption>After — {style}</figcaption></figure>
+          </div>
+
+          <section className="panel" style={{ marginTop: 26 }}>
+            <h2 style={{ marginTop: 0 }}>Shop this look</h2>
+            <p style={{ color: "#5b6474", fontWeight: 600 }}>
+              Like a piece in your new room? Tap it below, then pick a store.
+              The store page shows the real price — buy it there if you like it.
+              Your budget for the whole room is ${budget}.
+            </p>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "16px 0 20px" }}>
+              {PIECES.map((p) => (
+                <button key={p} style={chipStyle(p === piece)} onClick={() => setPiece(p)}>
+                  {p}
+                </button>
+              ))}
+            </div>
+
+            <p style={{ fontWeight: 800, fontSize: 18, margin: "0 0 10px" }}>Buy the {piece.toLowerCase()} new:</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+              {storeLinks(piece, style).map((s) => (
+                <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" style={storeBtn}>
+                  {s.name} →
+                </a>
+              ))}
+            </div>
+
+            <p style={{ fontWeight: 800, fontSize: 18, margin: "22px 0 10px" }}>Or buy it used and save:</p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+              {usedLinks(piece).map((s) => (
+                <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" style={usedBtn}>
+                  {s.name} →
+                </a>
+              ))}
+            </div>
+
+            <p style={{ color: "#5b6474", fontWeight: 600, marginTop: 20 }}>
+              Tip: open two or three stores and compare the same piece — prices
+              for the same item can differ a lot.
+            </p>
+          </section>
+        </>
       )}
     </main>
   );
