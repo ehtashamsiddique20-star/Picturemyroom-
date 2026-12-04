@@ -15,7 +15,36 @@ const PIECES = [
   "Plant", "TV stand",
 ];
 
-type Hotspot = { n: number; piece: string; x: number; y: number };
+type Hotspot = {
+  n: number;
+  piece: string;
+  x: number;
+  y: number;
+  bx?: number;
+  by?: number;
+  bw?: number;
+  bh?: number;
+};
+
+type MatchProduct = {
+  id: string;
+  name: string;
+  brand: string;
+  price: number;
+  currency: string;
+  retailer: string;
+  image: string;
+  url: string;
+  look: string;
+  matchLabel: string;
+};
+
+type PlanPick = {
+  piece: string;
+  productId: string;
+  name: string;
+  look: string;
+};
 
 const ROOM_TYPES = [
   "Living room", "Bedroom", "Kitchen", "Dining room",
@@ -83,6 +112,52 @@ function shrinkPhoto(file: File): Promise<string> {
   });
 }
 
+// Average colour of the pictured item, from the box the detector found for
+// it on the design picture. Used to rank real products by colour. Returns
+// null when the box is missing or the picture cannot be read (for example
+// if the image host blocks canvas access); matching still works without it.
+function averageColour(imageUrl: string, h: Hotspot): Promise<string | null> {
+  return new Promise((resolve) => {
+    try {
+      if (h.bx === undefined || h.by === undefined || !h.bw || !h.bh)
+        return resolve(null);
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const sx = (h.bx! / 100) * img.naturalWidth;
+          const sy = (h.by! / 100) * img.naturalHeight;
+          const sw = Math.max(1, (h.bw! / 100) * img.naturalWidth);
+          const sh = Math.max(1, (h.bh! / 100) * img.naturalHeight);
+          const canvas = document.createElement("canvas");
+          canvas.width = 24;
+          canvas.height = 24;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return resolve(null);
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 24, 24);
+          const data = ctx.getImageData(0, 0, 24, 24).data;
+          let r = 0, g = 0, b = 0, count = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            r += data[i];
+            g += data[i + 1];
+            b += data[i + 2];
+            count++;
+          }
+          if (!count) return resolve(null);
+          const hex = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+          resolve(`#${hex(r / count)}${hex(g / count)}${hex(b / count)}`);
+        } catch {
+          resolve(null);
+        }
+      };
+      img.onerror = () => resolve(null);
+      img.src = imageUrl;
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 export default function Studio() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [style, setStyle] = useState(STYLES[0]);
@@ -103,18 +178,73 @@ export default function Studio() {
   const [dimH, setDimH] = useState("");
   const [smallRoom, setSmallRoom] = useState(false);
   const [hotspots, setHotspots] = useState<Hotspot[]>([]);
+  const [buyOpen, setBuyOpen] = useState(false);
+  const [matches, setMatches] = useState<MatchProduct[]>([]);
+  const [matchLoading, setMatchLoading] = useState(false);
+  const [matchDone, setMatchDone] = useState(false);
+  const [planPicks, setPlanPicks] = useState<Record<string, PlanPick>>({});
+  const [forcedPicks, setForcedPicks] = useState<Record<string, MatchProduct>>({});
+  const [matchStyle, setMatchStyle] = useState(STYLES[0]);
   const timer = useRef<any>(null);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
     const url = await shrinkPhoto(f);
-    if (url) { setPhoto(url); setResult(null); setError(null); setHotspots([]); }
+    if (url) { setPhoto(url); setResult(null); setError(null); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); setPlanPicks({}); setForcedPicks({}); }
+  }
+
+  // Load real products that look like the pictured piece. When the tap came
+  // from a number on the picture, the item's average colour is read from the
+  // picture first and sent along so the closest colours rank first. The
+  // product the design was built around for the piece is sent as pickId so
+  // it comes first, labelled "The one in your design". A style chosen in
+  // the Change this item area overrides the design style; in that case no
+  // pick is forced, because the pick belongs to the design's own style.
+  async function loadMatches(forPiece: string, hotspot?: Hotspot, pickId?: string, styleOverride?: string) {
+    setMatchLoading(true);
+    setMatches([]);
+    setMatchDone(false);
+    let colour: string | null = null;
+    if (hotspot && result) colour = await averageColour(result, hotspot);
+    const effectiveStyle = styleOverride ?? style;
+    const usePick =
+      effectiveStyle === style
+        ? pickId ?? forcedPicks[forPiece]?.id ?? planPicks[forPiece]?.productId
+        : undefined;
+    try {
+      const res = await fetch("/api/match", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ piece: forPiece, style: effectiveStyle, country, colour, pickId: usePick }),
+      });
+      const data = await res.json();
+      setMatches(Array.isArray(data?.products) ? data.products : []);
+    } catch {
+      setMatches([]);
+    } finally {
+      setMatchLoading(false);
+      setMatchDone(true);
+    }
+  }
+
+  function openBuyPanel() {
+    setBuyOpen(true);
+    setTimeout(() => document.getElementById("buypanel")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 80);
   }
 
   async function generate() {
+    await runDesign();
+  }
+
+  // Build a design around real catalogue products. The plan step runs
+  // first and preselects one real product per piece; any product the
+  // visitor has forced for a piece (Redesign with this one) replaces the
+  // plan pick for that piece. The picks travel with the render request so
+  // the picture is drawn around products that can actually be bought.
+  async function runDesign(forced?: { piece: string; product: MatchProduct }) {
     if (!photo) return;
-    setBusy(true); setError(null); setResult(null); setSecs(0); setHotspots([]);
+    setBusy(true); setError(null); setResult(null); setSecs(0); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false);
     const t0 = Date.now();
     timer.current = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
     try {
@@ -142,10 +272,37 @@ export default function Studio() {
         `and plain, and add lighting, cushions, textiles and a plant so the room looks ` +
         `finished and lived-in. Bright natural light, photorealistic interior-design ` +
         `magazine photo.`;
+      let picks: PlanPick[] = [];
+      try {
+        const planRes = await fetch("/api/plan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ style, country, budget }),
+        });
+        const planData = await planRes.json();
+        if (Array.isArray(planData?.picks)) picks = planData.picks;
+      } catch {
+        picks = [];
+      }
+      const mergedForced: Record<string, MatchProduct> = {
+        ...forcedPicks,
+        ...(forced ? { [forced.piece]: forced.product } : {}),
+      };
+      if (forced) setForcedPicks(mergedForced);
+      const byPiece = new Map<string, PlanPick>();
+      for (const p of picks) byPiece.set(p.piece, p);
+      for (const [pc, prod] of Object.entries(mergedForced)) {
+        byPiece.set(pc, { piece: pc, productId: prod.id, name: prod.name, look: prod.look });
+      }
+      picks = Array.from(byPiece.values());
+      const pickMap: Record<string, PlanPick> = {};
+      for (const p of picks) pickMap[p.piece] = p;
+      setPlanPicks(pickMap);
+
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, imageUrl: photo }),
+        body: JSON.stringify({ prompt, imageUrl: photo, picks }),
       });
       // Read as text first: some failures (e.g. photo too large) come back as
       // plain text, and parsing them as JSON is what produced the old
@@ -164,6 +321,13 @@ export default function Studio() {
       const hs: Hotspot[] = Array.isArray(data.hotspots) ? data.hotspots : [];
       setHotspots(hs);
       if (hs.length) setPiece(hs[0].piece);
+      if (forced) {
+        // Show the forced product first for its piece in the buy panel.
+        setPiece(forced.piece);
+        setMatchStyle(style);
+        openBuyPanel();
+        loadMatches(forced.piece, undefined, forced.product.id);
+      }
     } catch (e: any) {
       setError(e.message || "Something went wrong. Please try again.");
     } finally {
@@ -296,7 +460,9 @@ export default function Studio() {
                     aria-label={`Shop the ${h.piece}`}
                     onClick={() => {
                       setPiece(h.piece);
-                      document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" });
+                      setMatchStyle(style);
+                      openBuyPanel();
+                      loadMatches(h.piece, h);
                     }}
                     style={{
                       position: "absolute",
@@ -324,6 +490,105 @@ export default function Studio() {
             </figure>
           </div>
 
+          {buyOpen && (
+            <section className="panel" id="buypanel" style={{ marginTop: 26 }}>
+              <h2 style={{ marginTop: 0 }}>Buy the {piece.toLowerCase()}</h2>
+              {matchLoading && (
+                <p style={{ color: "#5b6474", fontWeight: 600 }}>
+                  Finding the closest real products you can buy.
+                </p>
+              )}
+              {!matchLoading && matches.length > 0 && (
+                <div style={{ display: "grid", gap: 14 }}>
+                  {matches.map((m) => (
+                    <article
+                      key={m.url}
+                      style={{
+                        display: "flex",
+                        gap: 14,
+                        alignItems: "flex-start",
+                        border: "2px solid #e6e2f5",
+                        borderRadius: 14,
+                        padding: 12,
+                        background: "#ffffff",
+                      }}
+                    >
+                      <img
+                        src={m.image}
+                        alt={m.name}
+                        style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 10, flexShrink: 0 }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <p style={{ margin: "0 0 4px", fontWeight: 700 }}>{m.name}</p>
+                        <p style={{ margin: "0 0 2px", fontWeight: 700, color: "#4326c9" }}>
+                          {m.matchLabel}
+                        </p>
+                        <p style={{ margin: "0 0 4px", color: "#5b6474", fontWeight: 600 }}>
+                          Sold by {m.retailer}
+                        </p>
+                        <p style={{ margin: "0 0 10px", fontWeight: 800, fontSize: 18 }}>
+                          {new Intl.NumberFormat(country === "CA" ? "en-CA" : "en-US", {
+                            style: "currency",
+                            currency: m.currency,
+                          }).format(m.price)}
+                        </p>
+                        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                          <a href={m.url} target="_blank" rel="noopener noreferrer" style={storeBtn}>
+                            Buy at {m.retailer}
+                          </a>
+                          <button
+                            type="button"
+                            style={{ ...usedBtn, cursor: "pointer" }}
+                            onClick={() => runDesign({ piece, product: m })}
+                          >
+                            Redesign with this one
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {!matchLoading && matchDone && matches.length === 0 && (
+                <>
+                  <p style={{ color: "#5b6474", fontWeight: 600 }}>
+                    No matched products for this piece yet.
+                  </p>
+                  <p style={{ fontWeight: 800, fontSize: 18, margin: "18px 0 10px" }}>
+                    Search the stores yourself:
+                  </p>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                    {storeLinks(piece, style, country).map((s) => (
+                      <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" style={storeBtn}>
+                        {s.name} →
+                      </a>
+                    ))}
+                  </div>
+                </>
+              )}
+              {!matchLoading && matchDone && (
+                <div style={{ marginTop: 22 }}>
+                  <p style={{ fontWeight: 800, fontSize: 18, margin: "0 0 6px" }}>Change this item</p>
+                  <p style={{ color: "#5b6474", fontWeight: 600, margin: "0 0 12px" }}>
+                    See the {piece.toLowerCase()} in another style.
+                  </p>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+                    {STYLES.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        style={chipStyle(matchStyle === s)}
+                        onClick={() => { setMatchStyle(s); loadMatches(piece, undefined, undefined, s); }}
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="panel" id="shop" style={{ marginTop: 26 }}>
             <h2 style={{ marginTop: 0 }}>Shop this look</h2>
             <p style={{ color: "#5b6474", fontWeight: 600 }}>
@@ -337,12 +602,12 @@ export default function Studio() {
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "16px 0 20px" }}>
               {hotspots.length
                 ? hotspots.map((h) => (
-                    <button key={h.n} style={chipStyle(h.piece === piece)} onClick={() => setPiece(h.piece)}>
+                    <button key={h.n} style={chipStyle(h.piece === piece)} onClick={() => { setPiece(h.piece); setMatchStyle(style); openBuyPanel(); loadMatches(h.piece, h); }}>
                       {h.n} · {h.piece}
                     </button>
                   ))
                 : PIECES.map((p) => (
-                    <button key={p} style={chipStyle(p === piece)} onClick={() => setPiece(p)}>
+                    <button key={p} style={chipStyle(p === piece)} onClick={() => { setPiece(p); setMatchStyle(style); openBuyPanel(); loadMatches(p); }}>
                       {p}
                     </button>
                   ))}
