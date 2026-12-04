@@ -8,7 +8,7 @@ const poppins = Poppins({ subsets: ["latin"], weight: ["500", "600", "700"], var
 
 export const metadata: Metadata = {
   title: { default: "PictureMyRoom | AI Interior Design", template: "%s | PictureMyRoom" },
-  description: "Free AI interior designer: upload a photo of your living room, bedroom or any space and get an AI room redesign in seconds, with real furniture matched to the picture and a budget that stays under control. 5 free designs a day, no card required.",
+  description: "Free AI interior designer: upload a photo of your living room, bedroom or any space and get an AI room redesign in seconds, with real furniture matched to the picture and a budget that stays under control. 5 free designs a week, no card required.",
   robots: { index: false, follow: false },
 };
 
@@ -22,7 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Header />
         {children}
         <footer className="site-footer">
-          <span>PictureMyRoom. Free AI room redesigns. 5 free designs a day, no card required.</span>
+          <span>PictureMyRoom. Free AI room redesigns. 5 free designs a week, no card required.</span>
           <span className="footer-links"><a href="/privacy">Privacy Policy</a>{" · "}© PictureMyRoom</span>
         </footer>
       </body>
