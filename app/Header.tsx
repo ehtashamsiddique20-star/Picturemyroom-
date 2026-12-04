@@ -28,6 +28,7 @@ export default function Header() {
       <div className="nav-links">
         <a href="/">Home</a>
         <a href="/studio">Studio</a>
+        <a href="/#plans">Plans</a>
         <a href="/privacy">Privacy</a>
       </div>
     </header>
