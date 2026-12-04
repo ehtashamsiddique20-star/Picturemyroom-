@@ -18,7 +18,9 @@ const PHRASES: [string, string][] = [
 ];
 
 // One Florence-2 open-vocabulary detection for a single phrase. Returns the
-// centre of the largest matching box as image percentages, or null.
+// centre of the largest matching box as image percentages, plus the box
+// itself (bx, by, bw, bh) as image percentages so the client can crop the
+// pictured item, or null.
 async function detectOne(
   imageUrl: string,
   phrase: string,
@@ -26,7 +28,7 @@ async function detectOne(
   hardDeadline: number,
   imgW: number,
   imgH: number
-): Promise<{ x: number; y: number; area: number } | null> {
+): Promise<{ x: number; y: number; area: number; bx: number; by: number; bw: number; bh: number } | null> {
   try {
     const submit = await fetch("https://queue.fal.run/fal-ai/florence-2-large/open-vocabulary-detection", {
       method: "POST",
@@ -57,16 +59,21 @@ async function detectOne(
         const maxC = Math.max(...boxes.map((b) => Math.max(Number(b.x) + Number(b.w), Number(b.y) + Number(b.h))));
         if (maxC <= 1000) { W = 1000; H = 1000; } else return null;
       }
-      let best: { x: number; y: number; area: number } | null = null;
+      let best: { x: number; y: number; area: number; bx: number; by: number; bw: number; bh: number } | null = null;
       for (const b of boxes) {
         const area = (Number(b.w) || 0) * (Number(b.h) || 0);
         if (best && best.area >= area) continue;
         const cx = ((Number(b.x) + Number(b.w) / 2) / W) * 100;
         const cy = ((Number(b.y) + Number(b.h) / 2) / H) * 100;
+        const pct = (v: number) => Math.round(v * 10) / 10;
         best = {
           x: Math.min(96, Math.max(4, Math.round(cx))),
           y: Math.min(96, Math.max(4, Math.round(cy))),
           area,
+          bx: pct(Math.max(0, Math.min(100, (Number(b.x) / W) * 100))),
+          by: pct(Math.max(0, Math.min(100, (Number(b.y) / H) * 100))),
+          bw: pct(Math.max(0, Math.min(100, (Number(b.w) / W) * 100))),
+          bh: pct(Math.max(0, Math.min(100, (Number(b.h) / H) * 100))),
         };
       }
       return best;
@@ -84,14 +91,14 @@ async function detectHotspots(imageUrl: string, headers: Record<string, string>,
   const found = await Promise.all(
     PHRASES.map(async ([phrase, piece]) => {
       const r = await detectOne(imageUrl, phrase, headers, hardDeadline, imgW, imgH);
-      return r ? { piece, x: r.x, y: r.y, area: r.area } : null;
+      return r ? { piece, x: r.x, y: r.y, area: r.area, bx: r.bx, by: r.by, bw: r.bw, bh: r.bh } : null;
     })
   );
   return found
-    .filter((h): h is { piece: string; x: number; y: number; area: number } => h !== null)
+    .filter((h): h is { piece: string; x: number; y: number; area: number; bx: number; by: number; bw: number; bh: number } => h !== null)
     .sort((a, b) => b.area - a.area)
     .slice(0, 8)
-    .map((h, i) => ({ n: i + 1, piece: h.piece, x: h.x, y: h.y }));
+    .map((h, i) => ({ n: i + 1, piece: h.piece, x: h.x, y: h.y, bx: h.bx, by: h.by, bw: h.bw, bh: h.bh }));
 }
 
 // Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
@@ -107,7 +114,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "That request could not be read. Please try again." }, { status: 400 });
   }
-  const { prompt, imageUrl } = body ?? {};
+  const { prompt, imageUrl, picks } = body ?? {};
   const key = process.env.FAL_KEY;
   if (!key) return NextResponse.json({ error: "The design service is not configured yet." }, { status: 500 });
   if (!prompt || !imageUrl)
@@ -115,13 +122,30 @@ export async function POST(req: NextRequest) {
   if (typeof imageUrl === "string" && imageUrl.length > 6000000)
     return NextResponse.json({ error: "That photo is too large. Please use a smaller photo." }, { status: 413 });
 
+  // Catalogue guidance: when the caller passes preselected real products,
+  // each one is tied to its piece in the prompt so the design is drawn
+  // around products that actually exist and can be bought.
+  let fullPrompt = prompt;
+  if (Array.isArray(picks)) {
+    const lines = picks
+      .filter(
+        (p: any) =>
+          p && typeof p.piece === "string" && typeof p.look === "string" && p.look
+      )
+      .map(
+        (p: any) =>
+          `The ${String(p.piece).toLowerCase()} must look like this real product: ${p.look}.`
+      );
+    if (lines.length) fullPrompt = `${prompt} ${lines.join(" ")}`;
+  }
+
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
   const deadline = Date.now() + 55000;
   try {
     const submit = await fetch("https://queue.fal.run/fal-ai/flux-pro/kontext", {
       method: "POST",
       headers,
-      body: JSON.stringify({ prompt, image_url: imageUrl, output_format: "jpeg" }),
+      body: JSON.stringify({ prompt: fullPrompt, image_url: imageUrl, output_format: "jpeg" }),
     });
     if (!submit.ok)
       return NextResponse.json({ error: `fal rejected the request (${submit.status})` }, { status: 502 });
