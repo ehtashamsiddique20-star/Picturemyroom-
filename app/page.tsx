@@ -1,3 +1,5 @@
+import Plans from "./Plans";
+
 const HERO_IMG =
   "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=1200&q=80&auto=format&fit=crop";
 const EXAMPLE_IMG =
@@ -19,10 +21,10 @@ export default function Home() {
             <a className="btn-secondary" href="#how">See how it works</a>
           </div>
           <div className="trust-row">
-            <span>5 free designs daily</span>
+            <span>5 free designs a week</span>
             <span>No card required</span>
             <span>No watermark</span>
-            <span>Monthly plans only</span>
+            <span>Monthly or yearly plans</span>
           </div>
         </div>
         <div className="showcase">
@@ -46,12 +48,12 @@ export default function Home() {
           <p>Professional results without a complicated process: one photo, one style, one clear next step.</p>
         </div>
         <div className="grid">
-          <div className="card"><div className="icon">5</div><h3>Free to start</h3><p>5 designs a day. No card, no watermark, no forced ads.</p></div>
+          <div className="card"><div className="icon">5</div><h3>Free to start</h3><p>5 designs a week. No card, no watermark, no forced ads.</p></div>
           <div className="card"><div className="icon">✓</div><h3>Honest product matching</h3><p>The exact item from your picture comes first. When there isn't one, you get the closest alternatives, clearly labelled.</p></div>
           <div className="card"><div className="icon">$</div><h3>Your budget is the ceiling</h3><p>Pick a budget and the plan stays inside it. There are always options, and we never say "can't be done".</p></div>
           <div className="card"><div className="icon">♥</div><h3>Keep what you love</h3><p>Redesign around the furniture you already own.</p></div>
           <div className="card"><div className="icon">⚡</div><h3>Fast by design</h3><p>One quick design first, in seconds, without the long waits other apps are known for.</p></div>
-          <div className="card"><div className="icon">★</div><h3>No subscription traps</h3><p>No weekly plans. Monthly only. Cancel anytime.</p></div>
+          <div className="card"><div className="icon">★</div><h3>No subscription traps</h3><p>No weekly plans. No trial traps. Monthly or yearly. Cancel anytime.</p></div>
         </div>
       </section>
 
@@ -93,6 +95,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      <Plans />
       <p className="strip">Modern, professional, and made for real homes in Canada and the US.</p>
     </main>
   );
