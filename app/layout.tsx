@@ -23,7 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {children}
         <footer className="site-footer">
           <span>PictureMyRoom. Free AI room redesigns. 5 free designs a week, no card required.</span>
-          <span className="footer-links"><a href="/privacy">Privacy Policy</a>{" · "}© PictureMyRoom</span>
+          <span className="footer-links"><a href="/about">About</a>{" · "}<a href="/guides">Guides</a>{" · "}<a href="/privacy">Privacy Policy</a>{" · "}© PictureMyRoom</span>
         </footer>
         <script type="text/javascript" src="https://s.skimresources.com/js/314376X1803180.skimlinks.js"></script>
       </body>
