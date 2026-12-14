@@ -30,7 +30,7 @@ export default function Header() {
         <a href="/studio">Studio</a>
         <a href="/guides">Guides</a>
         <a href="/#plans">Plans</a>
-        <a href="/privacy">Privacy</a>
+        <a href="/login">Sign in</a>
       </div>
     </header>
   );
