@@ -94,9 +94,27 @@ async function detectHotspots(imageUrl: string, headers: Record<string, string>,
       return r ? { piece, x: r.x, y: r.y, area: r.area, bx: r.bx, by: r.by, bw: r.bw, bh: r.bh } : null;
     })
   );
-  return found
+  const sorted = found
     .filter((h): h is { piece: string; x: number; y: number; area: number; bx: number; by: number; bw: number; bh: number } => h !== null)
-    .sort((a, b) => b.area - a.area)
+    .sort((a, b) => b.area - a.area);
+  // Drop duplicate detections of the same object. Florence sometimes
+  // returns nearly the same box for two phrases, which put two numbered
+  // dots on one spot in live testing. Two hotspots count as duplicates
+  // when their centres are very close or their boxes overlap heavily.
+  const kept: typeof sorted = [];
+  for (const h of sorted) {
+    const duplicate = kept.some((k) => {
+      const centreGap = Math.hypot(h.x - k.x, h.y - k.y);
+      const overlapW = Math.max(0, Math.min(h.bx + h.bw, k.bx + k.bw) - Math.max(h.bx, k.bx));
+      const overlapH = Math.max(0, Math.min(h.by + h.bh, k.by + k.bh) - Math.max(h.by, k.by));
+      const overlap = overlapW * overlapH;
+      const union = h.bw * h.bh + k.bw * k.bh - overlap;
+      const iou = union > 0 ? overlap / union : 0;
+      return centreGap < 6 || iou > 0.45;
+    });
+    if (!duplicate) kept.push(h);
+  }
+  return kept
     .slice(0, 8)
     .map((h, i) => ({ n: i + 1, piece: h.piece, x: h.x, y: h.y, bx: h.bx, by: h.by, bw: h.bw, bh: h.bh }));
 }
