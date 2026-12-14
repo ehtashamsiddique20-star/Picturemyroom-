@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   title: { default: "PictureMyRoom | AI Interior Design", template: "%s | PictureMyRoom" },
   description: "Free AI interior designer: upload a photo of your living room, bedroom or any space and get an AI room redesign in seconds, with real furniture matched to the picture and a budget that stays under control. 5 free designs a week, no card required.",
   robots: { index: false, follow: false },
+  verification: { other: { "fo-verify": "2f0e4509-d309-4aef-ba94-cd8b19907da3" } },
 };
 
 const jsonLd = { "@context": "https://schema.org", "@type": "WebApplication", name: "PictureMyRoom", applicationCategory: "DesignApplication", operatingSystem: "Web", offers: { "@type": "Offer", price: "0", priceCurrency: "USD" } };
