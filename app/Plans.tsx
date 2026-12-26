@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
 
 // Plans section. Trial and free account first, then Gold and Premium
 // with fixed monthly design allowances. The monthly and yearly switch
@@ -13,6 +14,30 @@ const LINKS = {
 
 export default function Plans() {
   const [yearly, setYearly] = useState(false);
+  const [account, setAccount] = useState<{ id: string; email: string } | null>(null);
+
+  useEffect(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) return;
+    createClient(url, key).auth.getSession().then(({ data }) => {
+      if (data.session?.user?.id && data.session.user.email) {
+        setAccount({ id: data.session.user.id, email: data.session.user.email });
+      }
+    });
+  }, []);
+
+  // Checkout carries the signed in account identity, so the Stripe webhook
+  // grants Gold or Premium designs to the right account. Visitors sign in
+  // first, which also gives them the free account allowance.
+  function checkout(base: string): string {
+    if (!account) return "/login";
+    const params = new URLSearchParams({
+      client_reference_id: account.id,
+      prefilled_email: account.email,
+    });
+    return `${base}?${params.toString()}`;
+  }
   return (
     <section className="section" id="plans">
       <div className="section-head">
@@ -61,7 +86,7 @@ export default function Plans() {
             <li>✓ Downloads of your designs</li>
             <li>✓ Everything in Free</li>
           </ul>
-          <a className="cta" href={yearly ? LINKS.goldYearly : LINKS.goldMonthly}>Choose Gold</a>
+          <a className="cta" href={checkout(yearly ? LINKS.goldYearly : LINKS.goldMonthly)}>Choose Gold</a>
         </div>
         <div className="plan-card dark">
           <span className="plan-badge">For professionals</span>
@@ -78,11 +103,11 @@ export default function Plans() {
             <li>✓ Commercial use for your business</li>
             <li>✓ Everything in Gold</li>
           </ul>
-          <a className="cta" href={yearly ? LINKS.premiumYearly : LINKS.premiumMonthly}>Choose Premium</a>
+          <a className="cta" href={checkout(yearly ? LINKS.premiumYearly : LINKS.premiumMonthly)}>Choose Premium</a>
         </div>
       </div>
       <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 14, marginTop: 22, lineHeight: 1.65 }}>
-        Secure checkout by Stripe. Prices in Canadian dollars at checkout. No weekly plans. No trial traps. Cancel anytime.
+        Secure checkout by Stripe. Prices in Canadian dollars at checkout. Sign in first so your designs are added to your account. No weekly plans. No trial traps. Cancel anytime.
       </p>
     </section>
   );
