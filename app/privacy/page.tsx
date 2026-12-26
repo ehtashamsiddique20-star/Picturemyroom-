@@ -137,7 +137,7 @@ export default function Privacy() {
         The affiliate networks and programmes PictureMyRoom uses or is setting up are Skimlinks, which can
         convert ordinary retailer links into affiliate links across many retailers, and direct retailer
         programmes, including Amazon Associates for Amazon.ca and Amazon.com, Wayfair through CJ Affiliate,
-        and Walmart through Impact. Not every link uses every network or programme, and the one used can
+        and Walmart Canada through Rakuten Advertising. Not every link uses every network or programme, and the one used can
         change without the link looking any different to you. Each network, programme, and retailer processes
         data under its own privacy policy once you are on its systems.
       </p>
@@ -160,7 +160,7 @@ export default function Privacy() {
       </p>
 
       <h3>9. Cookies and analytics</h3>
-      <p>We, our analytics providers, and affiliate networks use cookies and similar technology (pixels, tags, local storage, and mobile identifiers) on the website and app.</p>
+      <p>We, our analytics providers, and affiliate networks use cookies and similar technology (pixels, tags, local storage, and mobile identifiers) on the website and app. We use Google Analytics 4 to count visits and understand which pages and features people use. Google Analytics uses cookies and collects device and usage data, and we have turned on IP anonymisation.</p>
       <table className="pt">
         <thead><tr><th>Type</th><th>What it does</th><th>Choice</th></tr></thead>
         <tbody>
@@ -190,7 +190,7 @@ export default function Privacy() {
         <tbody>
           <tr><td>Hosting, storage, and AI providers</td><td>Vercel hosts the website. Supabase provides our database and file storage. fal.ai performs AI image generation and item detection. They process accounts, media, and designs so the Service works</td></tr>
           <tr><td>Stripe</td><td>To process subscription and other payments</td></tr>
-          <tr><td>Affiliate networks, programmes, and retailers</td><td>Skimlinks, Amazon Associates, CJ Affiliate, Impact, and the retailer you click through to, for click and purchase attribution</td></tr>
+          <tr><td>Affiliate networks, programmes, and retailers</td><td>Skimlinks, Amazon Associates, CJ Affiliate, Rakuten Advertising, and the retailer you click through to, for click and purchase attribution</td></tr>
           <tr><td>Analytics and support providers</td><td>To measure use, fix errors, and answer support requests</td></tr>
           <tr><td>Professional advisers and authorities</td><td>Accountants, lawyers, insurers, and courts or regulators where reasonably necessary or legally required</td></tr>
           <tr><td>A buyer or successor</td><td>If the business or Service is sold, merged, or reorganised, subject to safeguards and notice where required</td></tr>
@@ -329,7 +329,7 @@ export default function Privacy() {
       <p>
         Affiliate links are provided and tracked through one or more of the following networks and services,
         and through retailers&rsquo; own programmes: Skimlinks; Amazon Associates (Amazon.ca and Amazon.com);
-        Wayfair through CJ Affiliate; and Walmart through Impact. Skimlinks can automatically convert ordinary
+        Wayfair through CJ Affiliate; and Walmart Canada through Rakuten Advertising. Skimlinks can automatically convert ordinary
         retailer links into affiliate links, so a link may become an affiliate link even where the page does
         not label that individual link. Treat every outbound product link as potentially an affiliate link.
       </p>
