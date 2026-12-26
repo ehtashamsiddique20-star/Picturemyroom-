@@ -22,10 +22,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ piece: "", products: [] });
 
   const result = rankMatches(PRODUCTS, {
-    piece: typeof piece === "string" ? piece : undefined,
-    style: typeof style === "string" ? style : undefined,
-    colour: typeof colour === "string" ? colour : null,
-    pickId: typeof pickId === "string" ? pickId : undefined,
+    piece: typeof piece === "string" && piece.length <= 40 ? piece : undefined,
+    style: typeof style === "string" && style.length <= 60 ? style : undefined,
+    colour: typeof colour === "string" && colour.length <= 60 ? colour : null,
+    pickId: typeof pickId === "string" && pickId.length <= 80 ? pickId : undefined,
   });
 
   return NextResponse.json({
