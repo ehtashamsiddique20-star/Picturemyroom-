@@ -79,10 +79,10 @@ export default function Login() {
       ) : (
         <div>
           <label style={{ display: "block", marginTop: 16 }}>Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" style={{ marginTop: 8 }} />
+            <input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ marginTop: 8 }} />
           </label>
           <label style={{ display: "block", marginTop: 16 }}>Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "in" ? "current-password" : "new-password"} style={{ marginTop: 8 }} />
+            <input id="login-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "in" ? "current-password" : "new-password"} style={{ marginTop: 8 }} />
           </label>
           <button type="button" className="cta" onClick={submit} disabled={busy} style={{ marginTop: 24, width: "100%" }}>
             {busy ? "Please wait" : mode === "in" ? "Sign in" : "Create account"}
@@ -96,6 +96,7 @@ export default function Login() {
           </p>
         </div>
       )}
+      <p style={{ marginTop: 16, fontSize: 14 }}>By continuing you agree to our <a href="/privacy">privacy policy and affiliate disclosure</a>. New to PictureMyRoom? <a href="/studio">Try 5 free designs</a> with no account.</p>
       {message ? <p role="status" style={{ marginTop: 16 }}>{message}</p> : null}
     </div></main>
   );
