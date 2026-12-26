@@ -2,8 +2,9 @@
 import { useRef, useState } from "react";
 
 const STYLES = [
-  "Modern Minimalist", "Scandinavian", "Contemporary", "Luxury", "Industrial",
-  "Traditional", "South Asian", "Warm Minimalist", "Budget-friendly",
+  "Warm Minimalist", "South Asian", "Modern", "Scandinavian", "Boho",
+  "Farmhouse", "Mid Century Modern", "Coastal", "Industrial",
+  "Modern Minimalist", "Contemporary", "Luxury", "Traditional", "Budget-friendly",
 ];
 
 // The pieces a visitor can shop from their design. Tapping a piece opens the
@@ -18,6 +19,7 @@ const PIECES = [
 type Hotspot = {
   n: number;
   piece: string;
+  productId?: string;
   x: number;
   y: number;
   bx?: number;
@@ -28,6 +30,8 @@ type Hotspot = {
 
 type MatchProduct = {
   id: string;
+  piece?: string;
+  colour?: string;
   name: string;
   brand: string;
   price: number;
@@ -44,6 +48,7 @@ type PlanPick = {
   productId: string;
   name: string;
   look: string;
+  colour?: string;
 };
 
 const ROOM_TYPES = [
@@ -52,25 +57,6 @@ const ROOM_TYPES = [
 ];
 
 type Country = "CA" | "US";
-
-function storeLinks(piece: string, style: string, country: Country) {
-  const q = encodeURIComponent(`${style} ${piece}`.toLowerCase());
-  const item = encodeURIComponent(piece.toLowerCase());
-  if (country === "US") {
-    return [
-      { name: "Wayfair", url: `https://www.wayfair.com/keyword.php?keyword=${q}` },
-      { name: "Amazon", url: `https://www.amazon.com/s?k=${q}` },
-      { name: "Walmart", url: `https://www.walmart.com/search?q=${q}` },
-      { name: "IKEA", url: `https://www.ikea.com/us/en/search/?q=${item}` },
-    ];
-  }
-  return [
-    { name: "Wayfair", url: `https://www.wayfair.ca/keyword.php?keyword=${q}` },
-    { name: "Amazon", url: `https://www.amazon.ca/s?k=${q}` },
-    { name: "Walmart", url: `https://www.walmart.ca/search?q=${q}` },
-    { name: "IKEA", url: `https://www.ikea.com/ca/en/search/?q=${item}` },
-  ];
-}
 
 function usedLinks(piece: string) {
   const item = encodeURIComponent(piece.toLowerCase());
@@ -208,10 +194,11 @@ export default function Studio() {
     let colour: string | null = null;
     if (hotspot && result) colour = await averageColour(result, hotspot);
     const effectiveStyle = styleOverride ?? style;
+    // The planned product always goes first, including when another style
+    // is being browsed for alternatives. The number, the chip and the
+    // product sheet must all point at the same product.
     const usePick =
-      effectiveStyle === style
-        ? pickId ?? forcedPicks[forPiece]?.id ?? planPicks[forPiece]?.productId
-        : undefined;
+      pickId ?? hotspot?.productId ?? forcedPicks[forPiece]?.id ?? planPicks[forPiece]?.productId;
     try {
       const res = await fetch("/api/match", {
         method: "POST",
@@ -219,7 +206,14 @@ export default function Studio() {
         body: JSON.stringify({ piece: forPiece, style: effectiveStyle, country, colour, pickId: usePick }),
       });
       const data = await res.json();
-      setMatches(Array.isArray(data?.products) ? data.products : []);
+      const products = Array.isArray(data?.products) ? data.products : [];
+      setMatches(products);
+      // The server treats the planned product as authoritative. If its
+      // category differs from the tapped label, follow the product so the
+      // heading, sheet and redesign action stay on the same item.
+      if (typeof data?.piece === "string" && data.piece && data.piece !== forPiece) {
+        setPiece(data.piece);
+      }
     } catch {
       setMatches([]);
     } finally {
@@ -292,7 +286,7 @@ export default function Studio() {
       const byPiece = new Map<string, PlanPick>();
       for (const p of picks) byPiece.set(p.piece, p);
       for (const [pc, prod] of Object.entries(mergedForced)) {
-        byPiece.set(pc, { piece: pc, productId: prod.id, name: prod.name, look: prod.look });
+        byPiece.set(pc, { piece: pc, productId: prod.id, name: prod.name, look: prod.look, colour: prod.colour });
       }
       picks = Array.from(byPiece.values());
       const pickMap: Record<string, PlanPick> = {};
@@ -371,7 +365,7 @@ export default function Studio() {
     <main className="wrap">
       <section className="studio-hero">
         <h1>Design Studio</h1>
-        <p>Upload a room photo, choose your style, and create a polished redesign that keeps your room’s layout.</p>
+        <p>Upload a room photo, choose your style and budget, and create a polished AI redesign that keeps your room layout. Your first 5 designs are free with no account. Browse <a href="/styles" style={{ color: "#e8dcc8", textDecoration: "underline" }}>interior design styles</a> or read our <a href="/guides" style={{ color: "#e8dcc8", textDecoration: "underline" }}>room design guides</a> first if you like.</p>
       </section>
       <div className="panel">
       <label className="lbl" style={{ marginTop: 0 }}>Your country</label>
@@ -380,7 +374,7 @@ export default function Studio() {
         <button type="button" style={chipStyle(country === "US")} onClick={() => setCountry("US")}>United States (USD)</button>
       </div>
       <div className="drop">
-        {photo ? <img src={photo} alt="Your room" /> : <p style={{ color: "#7a6353", fontWeight: 700 }}>Add a photo of your room to start.</p>}
+        {photo ? <img src={photo} alt="Your uploaded room photo before redesign" /> : <p style={{ color: "#7a6353", fontWeight: 700 }}>Add a photo of your room to start.</p>}
         <div className="upload-actions">
           <label className="cta" style={{ cursor: "pointer" }}>
             Take a photo
@@ -393,13 +387,13 @@ export default function Studio() {
         </div>
       </div>
 
-      <label className="lbl">Style</label>
-      <select value={style} onChange={(e) => setStyle(e.target.value)}>
+      <label className="lbl" htmlFor="studio-style">Style</label>
+      <select id="studio-style" value={style} onChange={(e) => setStyle(e.target.value)}>
         {STYLES.map((s) => <option key={s}>{s}</option>)}
       </select>
 
-      <label className="lbl">Room type</label>
-      <select value={roomType} onChange={(e) => setRoomType(e.target.value)}>
+      <label className="lbl" htmlFor="studio-room-type">Room type</label>
+      <select id="studio-room-type" value={roomType} onChange={(e) => setRoomType(e.target.value)}>
         {ROOM_TYPES.map((s) => <option key={s}>{s}</option>)}
       </select>
 
@@ -413,17 +407,17 @@ export default function Studio() {
       </div>
       <input type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} aria-label="Custom budget amount" />
 
-      <label className="lbl">Anything you want to KEEP, exactly as it is?</label>
-      <input type="text" value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Example: my sofa, the wooden bookcase" />
+      <label className="lbl" htmlFor="studio-keep">Anything you want to KEEP, exactly as it is?</label>
+      <input id="studio-keep" type="text" value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Example: my sofa, the wooden bookcase" />
 
-      <label className="lbl">Anything you want REMOVED?</label>
-      <input type="text" value={remove} onChange={(e) => setRemove(e.target.value)} placeholder="Example: the old TV, the clutter on the table" />
+      <label className="lbl" htmlFor="studio-remove">Anything you want REMOVED?</label>
+      <input id="studio-remove" type="text" value={remove} onChange={(e) => setRemove(e.target.value)} placeholder="Example: the old TV, the clutter on the table" />
 
-      <label className="lbl">Describe your room or what you want (optional)</label>
-      <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Example: need a reading corner and storage for kids' toys" />
+      <label className="lbl" htmlFor="studio-notes">Describe your room or what you want (optional)</label>
+      <input id="studio-notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Example: need a reading corner and storage for kids' toys" />
 
-      <label className="lbl">Colours you love or want to avoid (optional)</label>
-      <input type="text" value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Example: love sage and cream, avoid grey" />
+      <label className="lbl" htmlFor="studio-colours">Colours you love or want to avoid (optional)</label>
+      <input id="studio-colours" type="text" value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Example: love sage and cream, avoid grey" />
 
       <label className="lbl">Room size in feet (optional)</label>
       <div style={{ display: "flex", gap: 10 }}>
@@ -450,10 +444,10 @@ export default function Studio() {
       {result && (
         <>
           <div className="row" style={{ marginTop: 26 }}>
-            <figure><img src={photo!} alt="Before" style={{ width: "100%", borderRadius: 10 }} /><figcaption>Before</figcaption></figure>
+            <figure><img src={photo!} alt="Your room before the AI redesign" style={{ width: "100%", borderRadius: 10 }} /><figcaption>Before</figcaption></figure>
             <figure>
               <div style={{ position: "relative" }}>
-                <img src={result} alt="Your redesign" style={{ width: "100%", borderRadius: 10, display: "block" }} />
+                <img src={result} alt="Your room after the AI redesign, with numbered shoppable items" style={{ width: "100%", borderRadius: 10, display: "block" }} />
                 {hotspots.map((h) => (
                   <button
                     key={h.n}
@@ -502,7 +496,7 @@ export default function Studio() {
                 <div style={{ display: "grid", gap: 14 }}>
                   {matches.map((m) => (
                     <article
-                      key={m.url}
+                      key={m.id}
                       style={{
                         display: "flex",
                         gap: 14,
@@ -515,7 +509,7 @@ export default function Studio() {
                     >
                       <img
                         src={m.image}
-                        alt={m.name}
+                        alt={`${m.name} product photo`}
                         style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 10, flexShrink: 0 }}
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
@@ -539,7 +533,7 @@ export default function Studio() {
                           <button
                             type="button"
                             style={{ ...usedBtn, cursor: "pointer" }}
-                            onClick={() => runDesign({ piece, product: m })}
+                            onClick={() => runDesign({ piece: m.piece || piece, product: m })}
                           >
                             Redesign with this one
                           </button>
@@ -552,18 +546,8 @@ export default function Studio() {
               {!matchLoading && matchDone && matches.length === 0 && (
                 <>
                   <p style={{ color: "#7a6353", fontWeight: 600 }}>
-                    No matched products for this piece yet.
+                    We do not have a real match for this piece in the catalogue yet. We would rather say that plainly than show you the wrong product.
                   </p>
-                  <p style={{ fontWeight: 800, fontSize: 18, margin: "18px 0 10px" }}>
-                    Search the stores yourself:
-                  </p>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-                    {storeLinks(piece, style, country).map((s) => (
-                      <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" style={storeBtn}>
-                        {s.name} →
-                      </a>
-                    ))}
-                  </div>
                 </>
               )}
               {!matchLoading && matchDone && (
@@ -593,36 +577,31 @@ export default function Studio() {
             <h2 style={{ marginTop: 0 }}>Shop this look</h2>
             <p style={{ color: "#7a6353", fontWeight: 600 }}>
               {hotspots.length
-                ? "Every new item in your design has a number on the picture. Tap a number, or tap it in the list, then pick a store to buy that item."
-                : "Like a piece in your new room? Tap it below, then pick a store."}
-              {" "}The store page shows the real price. Buy it there if you like it.
+                ? "Tap a number on the picture, or tap the same item in this list. Both open the same product first. If an item could not be marked with confidence, it has no number and waits for you in this list instead of risking a number on the wrong item."
+                : "Like a piece in your new room? Tap it below to see the real product first."}
+              {" "}The store page shows the final price. Buy it there if you like it.
               Your budget for the whole room is ${budget.toLocaleString()} {country === "CA" ? "CAD" : "USD"}.
             </p>
 
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "16px 0 20px" }}>
-              {hotspots.length
-                ? hotspots.map((h) => (
-                    <button key={h.n} style={chipStyle(h.piece === piece)} onClick={() => { setPiece(h.piece); setMatchStyle(style); openBuyPanel(); loadMatches(h.piece, h); }}>
-                      {h.n} · {h.piece}
-                    </button>
-                  ))
-                : PIECES.map((p) => (
-                    <button key={p} style={chipStyle(p === piece)} onClick={() => { setPiece(p); setMatchStyle(style); openBuyPanel(); loadMatches(p); }}>
-                      {p}
-                    </button>
-                  ))}
+              {(Object.keys(planPicks).length
+                ? ["Sofa", "Armchair", "Coffee table", "Side table", "Rug", "Floor lamp", "Wall art", "Curtains"].filter((pc) => planPicks[pc])
+                : PIECES
+              ).map((pc) => {
+                const h = hotspots.find((spot) => spot.piece === pc);
+                return (
+                  <button
+                    key={pc}
+                    style={chipStyle(pc === piece)}
+                    onClick={() => { setPiece(pc); setMatchStyle(style); openBuyPanel(); loadMatches(pc, h); }}
+                  >
+                    {h ? `${h.n} · ${pc}` : pc}
+                  </button>
+                );
+              })}
             </div>
 
-            <p style={{ fontWeight: 800, fontSize: 18, margin: "0 0 10px" }}>Buy the {piece.toLowerCase()} new:</p>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-              {storeLinks(piece, style, country).map((s) => (
-                <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" style={storeBtn}>
-                  {s.name} →
-                </a>
-              ))}
-            </div>
-
-            <p style={{ fontWeight: 800, fontSize: 18, margin: "22px 0 10px" }}>Or buy it used and save:</p>
+            <p style={{ fontWeight: 800, fontSize: 18, margin: "22px 0 10px" }}>Or look for a used one and save:</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
               {usedLinks(piece).map((s) => (
                 <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" style={usedBtn}>
@@ -632,8 +611,8 @@ export default function Studio() {
             </div>
 
             <p style={{ color: "#7a6353", fontWeight: 600, marginTop: 20 }}>
-              Tip: open two or three stores and compare the same piece, because prices
-              for the same item can differ a lot.
+              The first product in the panel above is the one your design was built
+              around. Similar options follow it, in the same category.
             </p>
           </section>
         </>
