@@ -103,8 +103,8 @@ export default function Home() {
       <div className="trust-strip">
         <p>Shop real pieces from retailers you know</p>
         <div className="retailers">
-          <span>Wayfair</span><span>Amazon</span><span>IKEA</span><span>Walmart</span>
-          <span>Structube</span><span>Article</span><span>Home Depot</span>
+          <span>Wayfair</span><span>Walmart</span><span>Lowe&rsquo;s</span><span>Crate &amp; Barrel</span>
+          <span>CB2</span><span>The Brick</span><span>JYSK</span>
         </div>
       </div>
 
@@ -178,7 +178,7 @@ export default function Home() {
             </div>
             <div className="flow-items">
               <div className="flow-item"><span className="flow-num">1</span><div><strong>Sofa</strong><span>Closest match first · Wayfair</span></div><b>$499</b></div>
-              <div className="flow-item"><span className="flow-num">2</span><div><strong>Floor lamp</strong><span>Similar alternative · Amazon</span></div><b>$89</b></div>
+              <div className="flow-item"><span className="flow-num">2</span><div><strong>Floor lamp</strong><span>Similar alternative · Lowe&rsquo;s</span></div><b>$89</b></div>
               <div className="flow-item"><span className="flow-num">3</span><div><strong>Rug</strong><span>Similar alternative · Walmart</span></div><b>$129</b></div>
               <div className="budget-meter" aria-hidden="true"><i style={{ width: "72%" }} /></div>
               <div className="flow-total"><span>Total for the room</span><b>$717 of $1,000</b></div>
