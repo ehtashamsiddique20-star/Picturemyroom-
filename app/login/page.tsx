@@ -67,24 +67,24 @@ export default function Login() {
   }
 
   return (
-    <main style={{ maxWidth: 460, margin: "0 auto", padding: "48px 24px", lineHeight: 1.6 }}>
+    <main className="auth-wrap"><div className="auth-card">
       <h1>{mode === "in" ? "Sign in" : "Create your free account"}</h1>
-      <p>Your account keeps your room designs together. The free plan includes 5 designs a week and no card is required.</p>
+      <p>Your account keeps your room designs together. Your first 5 designs are free with no account. A free account then gives you 2 designs a week. No card is required.</p>
       {signedInAs ? (
         <div>
           <p>You are signed in as <strong>{signedInAs}</strong>.</p>
-          <p><a href="/studio">Go to the Studio</a></p>
-          <button type="button" onClick={signOut}>Sign out</button>
+          <p><a className="cta" href="/studio">Go to the Studio</a></p>
+          <button type="button" className="btn-secondary" onClick={signOut} style={{ marginTop: 14 }}>Sign out</button>
         </div>
       ) : (
         <div>
           <label style={{ display: "block", marginTop: 16 }}>Email
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" style={{ display: "block", width: "100%", padding: 12, marginTop: 6 }} />
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" style={{ marginTop: 8 }} />
           </label>
           <label style={{ display: "block", marginTop: 16 }}>Password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "in" ? "current-password" : "new-password"} style={{ display: "block", width: "100%", padding: 12, marginTop: 6 }} />
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "in" ? "current-password" : "new-password"} style={{ marginTop: 8 }} />
           </label>
-          <button type="button" onClick={submit} disabled={busy} style={{ marginTop: 20, padding: "12px 22px" }}>
+          <button type="button" className="cta" onClick={submit} disabled={busy} style={{ marginTop: 24, width: "100%" }}>
             {busy ? "Please wait" : mode === "in" ? "Sign in" : "Create account"}
           </button>
           <p style={{ marginTop: 16 }}>
@@ -97,6 +97,6 @@ export default function Login() {
         </div>
       )}
       {message ? <p role="status" style={{ marginTop: 16 }}>{message}</p> : null}
-    </main>
+    </div></main>
   );
 }
