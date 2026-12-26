@@ -10,6 +10,7 @@ import {
   type DetectionCandidate,
   type PlanPickInput,
 } from "../../shop-logic";
+import { finishDesign, reserveDesign } from "../../guardrails";
 
 // Allow up to 60s: the render poll below caps at ~55s.
 export const maxDuration = 60;
@@ -123,7 +124,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "That request could not be read. Please try again." }, { status: 400 });
   }
-  const { prompt, imageUrl, picks } = body ?? {};
+  const { prompt, imageUrl, picks, deviceId } = body ?? {};
   const key = process.env.FAL_KEY;
   if (!key) return NextResponse.json({ error: "The design service is not configured yet." }, { status: 500 });
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000)
@@ -164,6 +165,22 @@ export async function POST(req: NextRequest) {
       lines.join(" ");
   }
 
+  // Budget guardrail. Reserve before any paid fal.ai call. This enforces
+  // the 30 a day global cap and the exact plan allowance, and fails closed
+  // if the counter store cannot be reached.
+  const reservation = await reserveDesign(req, deviceId);
+  if (!reservation.ok) {
+    return NextResponse.json(
+      { error: reservation.error, code: reservation.code, usage: reservation.usage },
+      { status: reservation.status }
+    );
+  }
+  const reservationId = reservation.reservationId;
+  const fail = async (error: string, status: number) => {
+    await finishDesign(reservationId, "released");
+    return NextResponse.json({ error, usage: reservation.usage }, { status });
+  };
+
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
   const deadline = Date.now() + 55000;
   try {
@@ -173,7 +190,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({ prompt: fullPrompt, image_url: imageUrl, output_format: "jpeg" }),
     });
     if (!submit.ok)
-      return NextResponse.json({ error: `fal rejected the request (${submit.status})` }, { status: 502 });
+      return fail(`The design service could not start this design. Please try again.`, 502);
     const { status_url, response_url } = await submit.json();
 
     while (Date.now() < deadline) {
@@ -187,21 +204,17 @@ export async function POST(req: NextRequest) {
         const imgW = Number(oj?.images?.[0]?.width) || 0;
         const imgH = Number(oj?.images?.[0]?.height) || 0;
         if (!url) {
-          const detail =
-            (Array.isArray(oj?.detail) && oj.detail[0]?.msg) || oj?.detail || oj?.error || "";
-          return NextResponse.json(
-            { error: `fal could not render this photo${detail ? ` (${String(detail).slice(0, 120)})` : ""}. Please try again.` },
-            { status: 502 }
-          );
+          return fail("The design could not be made from this photo. Please try again. Your design count was given back.", 502);
         }
         const hotspots = Date.now() < deadline - 4000 ? await detectHotspots(url, validPicks, headers, deadline + 2000, imgW, imgH) : [];
-        return NextResponse.json({ image: url, hotspots });
+        await finishDesign(reservationId, "completed");
+        return NextResponse.json({ image: url, hotspots, usage: reservation.usage });
       }
       if (sj.status === "FAILED")
-        return NextResponse.json({ error: "fal could not render this photo. Please try again." }, { status: 502 });
+        return fail("The design could not be made from this photo. Please try again. Your design count was given back.", 502);
     }
-    return NextResponse.json({ error: "The design took too long. Please try again." }, { status: 504 });
+    return fail("The design took too long. Please try again. Your design count was given back.", 504);
   } catch {
-    return NextResponse.json({ error: "Could not reach the design service. Please try again." }, { status: 502 });
+    return fail("Could not reach the design service. Please try again. Your design count was given back.", 502);
   }
 }
