@@ -7,4 +7,4 @@
 //   2. Verify titles, canonicals, structured data and the sitemap live.
 //   3. Set it to true, deploy again, and the site is published.
 // True is the approved final state, so it is set to true here.
-export const SEARCH_INDEXING_ENABLED = false;
+export const SEARCH_INDEXING_ENABLED = true;
