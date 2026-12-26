@@ -17,11 +17,11 @@ export default function Header() {
     <header className={scrolled ? "nav scrolled" : "nav"}>
       <a className="brand" href="/" aria-label="PictureMyRoom home">
         <svg className="brand-mark" viewBox="0 0 64 64" role="img" aria-label="PictureMyRoom logo">
-          <rect x="3" y="3" width="58" height="58" rx="13" fill="#0b1020" />
-          <path d="M18 46 V30 A14 14 0 0 1 46 30 V46" fill="none" stroke="#c6a15b" strokeWidth="4" strokeLinecap="round" />
-          <line x1="15" y1="49.5" x2="49" y2="49.5" stroke="#c6a15b" strokeWidth="4" strokeLinecap="round" />
-          <line x1="32" y1="19" x2="32" y2="27" stroke="#e2be7c" strokeWidth="3" strokeLinecap="round" />
-          <circle cx="32" cy="30.5" r="3.4" fill="#e2be7c" />
+          <rect x="3" y="3" width="58" height="58" rx="13" fill="#3b2314" />
+          <path d="M18 46 V30 A14 14 0 0 1 46 30 V46" fill="none" stroke="#e8dcc8" strokeWidth="4" strokeLinecap="round" />
+          <line x1="15" y1="49.5" x2="49" y2="49.5" stroke="#e8dcc8" strokeWidth="4" strokeLinecap="round" />
+          <line x1="32" y1="19" x2="32" y2="27" stroke="#d98e4a" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="32" cy="30.5" r="3.4" fill="#d98e4a" />
         </svg>
         <span className="brand-name">Picture<span className="brand-grad">MyRoom</span></span>
       </a>
@@ -31,6 +31,7 @@ export default function Header() {
         <a href="/guides">Guides</a>
         <a href="/#plans">Plans</a>
         <a href="/login">Sign in</a>
+        <a className="nav-cta" href="/studio">Design free</a>
       </div>
     </header>
   );

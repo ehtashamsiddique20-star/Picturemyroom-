@@ -1,83 +1,89 @@
 "use client";
 import { useState } from "react";
 
-// Plans section for the home page. Shows the Free plan and the two
-// paid plans, Gold and Premium, with a monthly and yearly switch.
-// Paid plans are shown as coming soon until payments are connected.
+// Plans section. Trial and free account first, then Gold and Premium
+// with fixed monthly design allowances. The monthly and yearly switch
+// changes both the price and the Stripe checkout link.
+const LINKS = {
+  goldMonthly: "https://buy.stripe.com/5kQ8wQ5Im7LY9fK2wU9AA00",
+  goldYearly: "https://buy.stripe.com/7sYcN62wa5DQdw0c7u9AA01",
+  premiumMonthly: "https://buy.stripe.com/8x2aEY7Qu9U677C4F29AA02",
+  premiumYearly: "https://buy.stripe.com/3cIbJ27Qu7LYdw0b3q9AA03",
+};
+
 export default function Plans() {
   const [yearly, setYearly] = useState(false);
-  const goldPrice = yearly ? "$249" : "$25";
-  const goldPer = yearly ? "per year" : "per month";
-  const goldNote = yearly ? "About $20.75 a month" : "Or $249 a year, about two months free";
-  const premPrice = yearly ? "$449" : "$45";
-  const premPer = yearly ? "per year" : "per month";
-  const premNote = yearly ? "About $37.42 a month" : "Or $449 a year, about two months free";
-
-  const toggleWrap: React.CSSProperties = { display: "inline-flex", gap: 6, background: "#fff", border: "1px solid var(--line)", borderRadius: 999, padding: 5, boxShadow: "0 10px 24px rgba(11,16,32,.07)" };
-  const toggleBtn = (active: boolean): React.CSSProperties => ({ border: "none", cursor: "pointer", borderRadius: 999, padding: "10px 22px", fontSize: 15, fontWeight: 800, background: active ? "var(--ink)" : "transparent", color: active ? "#fff" : "var(--ink)" });
-  const priceStyle: React.CSSProperties = { fontSize: 42, fontWeight: 900, letterSpacing: "-.03em", lineHeight: 1 };
-  const perStyle: React.CSSProperties = { color: "var(--muted)", fontSize: 15, fontWeight: 700 };
-  const noteStyle: React.CSSProperties = { color: "var(--muted)", fontSize: 13.5, marginTop: 6 };
-  const listStyle: React.CSSProperties = { listStyle: "none", padding: 0, margin: "16px 0 20px", lineHeight: 2.05, fontSize: 15, color: "var(--ink)" };
-  const badgeStyle: React.CSSProperties = { display: "inline-block", fontSize: 12, fontWeight: 900, letterSpacing: ".06em", textTransform: "uppercase", color: "#fff", background: "linear-gradient(135deg,var(--coral),var(--amber))", borderRadius: 999, padding: "5px 12px", marginBottom: 12 };
-  const soonStyle: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", background: "#fff", color: "var(--muted)", padding: "15px 24px", borderRadius: 999, fontSize: 16, fontWeight: 800, border: "1px solid var(--line)", width: "100%" };
-  const ctaFull: React.CSSProperties = { width: "100%" };
-
   return (
     <section className="section" id="plans">
       <div className="section-head">
-        <h2>Simple plans, honest prices</h2>
-        <p>Start free. Upgrade only when you need more designs. Paid plans open soon, and the prices below are the real prices.</p>
-      </div>
-      <div style={{ textAlign: "center", margin: "4px 0 22px" }}>
-        <div style={toggleWrap} role="group" aria-label="Billing period">
-          <button type="button" style={toggleBtn(!yearly)} onClick={() => setYearly(false)} aria-pressed={!yearly}>Monthly</button>
-          <button type="button" style={toggleBtn(yearly)} onClick={() => setYearly(true)} aria-pressed={yearly}>Yearly</button>
+        <div>
+          <span className="kicker">Plans</span>
+          <h2>Simple plans, honest prices</h2>
         </div>
-        <p style={{ color: "var(--muted)", fontSize: 13.5, marginTop: 10 }}>Yearly billing gives you about two months free.</p>
+        <p>Start with 5 free designs and no account. Upgrade only when you need more rooms, more speed and saved projects.</p>
       </div>
-      <div className="grid">
-        <div className="card">
+      <div style={{ textAlign: "center", margin: "4px 0 26px" }}>
+        <div className="billing-toggle" role="group" aria-label="Billing period">
+          <button type="button" className={!yearly ? "on" : ""} onClick={() => setYearly(false)} aria-pressed={!yearly}>Monthly</button>
+          <button type="button" className={yearly ? "on" : ""} onClick={() => setYearly(true)} aria-pressed={yearly}>Yearly</button>
+        </div>
+        <p style={{ color: "var(--muted)", fontSize: 14, marginTop: 12 }}>
+          Yearly billing gives you about two months free. Your design allowance resets every month.
+        </p>
+      </div>
+      <div className="plans-grid">
+        <div className="plan-card">
+          <span className="plan-badge">Start here</span>
           <h3>Free</h3>
-          <div><span style={priceStyle}>$0</span> <span style={perStyle}>forever</span></div>
-          <p style={noteStyle}>For trying your first rooms</p>
-          <ul style={listStyle}>
-            <li>✓ 5 designs every week</li>
+          <div><span className="plan-price">$0</span> <span className="plan-per">forever</span></div>
+          <p className="plan-note">For trying your first rooms</p>
+          <ul>
+            <li>✓ 5 free trial designs, no account</li>
+            <li>✓ Then 2 designs a week with a free account</li>
             <li>✓ Real product matching included</li>
             <li>✓ Keep your own furniture</li>
-            <li>✓ No watermark</li>
-            <li>✓ No card needed</li>
+            <li>✓ No watermark and no card needed</li>
           </ul>
-          <a className="cta" style={ctaFull} href="/studio">Start free</a>
+          <a className="btn-secondary" href="/studio">Start free</a>
         </div>
-        <div className="card" style={{ border: "2px solid var(--coral)" }}>
-          <span style={badgeStyle}>Most popular</span>
+        <div className="plan-card featured">
+          <span className="plan-badge">Most popular</span>
           <h3>Gold</h3>
-          <div><span style={priceStyle}>{goldPrice}</span> <span style={perStyle}>{goldPer}</span></div>
-          <p style={noteStyle}>{goldNote}</p>
-          <ul style={listStyle}>
+          <div>
+            <span className="plan-price">{yearly ? "$249" : "$25"}</span>{" "}
+            <span className="plan-per">{yearly ? "per year" : "per month"}</span>
+          </div>
+          <p className="plan-note">{yearly ? "About $20.75 a month" : "Or $249 a year, about two months free"}</p>
+          <ul>
             <li>✓ 100 designs a month</li>
             <li>✓ Faster results</li>
-            <li>✓ Save your projects</li>
+            <li>✓ Save your projects and rooms</li>
+            <li>✓ Downloads of your designs</li>
             <li>✓ Everything in Free</li>
           </ul>
-          <span style={soonStyle}>Coming soon</span>
+          <a className="cta" href={yearly ? LINKS.goldYearly : LINKS.goldMonthly}>Choose Gold</a>
         </div>
-        <div className="card">
-          <span style={{ ...badgeStyle, background: "linear-gradient(135deg,var(--violet),var(--pink))" }}>Unlimited</span>
+        <div className="plan-card dark">
+          <span className="plan-badge">For professionals</span>
           <h3>Premium</h3>
-          <div><span style={priceStyle}>{premPrice}</span> <span style={perStyle}>{premPer}</span></div>
-          <p style={noteStyle}>{premNote}</p>
-          <ul style={listStyle}>
-            <li>✓ Unlimited designs</li>
-            <li>✓ Fastest results</li>
-            <li>✓ New features first</li>
+          <div>
+            <span className="plan-price">{yearly ? "$449" : "$45"}</span>{" "}
+            <span className="plan-per">{yearly ? "per year" : "per month"}</span>
+          </div>
+          <p className="plan-note">{yearly ? "About $37.42 a month" : "Or $449 a year, about two months free"}</p>
+          <ul>
+            <li>✓ 300 designs a month</li>
+            <li>✓ Fastest results, priority queue</li>
+            <li>✓ Replace one item and redesign</li>
+            <li>✓ Commercial use for your business</li>
             <li>✓ Everything in Gold</li>
           </ul>
-          <span style={soonStyle}>Coming soon</span>
+          <a className="cta" href={yearly ? LINKS.premiumYearly : LINKS.premiumMonthly}>Choose Premium</a>
         </div>
       </div>
-      <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 13.5, marginTop: 18 }}>Prices in US dollars. No weekly plans. No trial traps. Cancel anytime.</p>
+      <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 14, marginTop: 22, lineHeight: 1.65 }}>
+        Secure checkout by Stripe. Prices in Canadian dollars at checkout. No weekly plans. No trial traps. Cancel anytime.
+      </p>
     </section>
   );
 }
