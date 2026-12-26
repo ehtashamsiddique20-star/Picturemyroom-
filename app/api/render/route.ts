@@ -1,122 +1,113 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  PIECE_ORDER,
+  bestBox,
+  detectionPhrase,
+  genericPhrase,
+  renderGuidance,
+  selectHotspots,
+  type DetectionBox,
+  type DetectionCandidate,
+  type PlanPickInput,
+} from "../../shop-logic";
 
 // Allow up to 60s: the render poll below caps at ~55s.
 export const maxDuration = 60;
 
-// The pieces to look for in a finished design: [phrase to ask the vision
-// model for, canonical shop piece]. One detection call per phrase. A single
-// combined call was tested live and found only one item, badly placed.
-const PHRASES: [string, string][] = [
-  ["sofa", "Sofa"],
-  ["armchair", "Armchair"],
-  ["coffee table", "Coffee table"],
-  ["side table", "Side table"],
-  ["rug", "Rug"],
-  ["floor lamp", "Floor lamp"],
-  ["wall art", "Wall art"],
-  ["curtains", "Curtains"],
-];
-
-// One Florence-2 open-vocabulary detection for a single phrase. Returns the
-// centre of the largest matching box as image percentages, plus the box
-// itself (bx, by, bw, bh) as image percentages so the client can crop the
-// pictured item, or null.
-async function detectOne(
+// Detection runs once per planned piece, using a phrase built from the
+// planned product colour and material. A generic phrase is tried only when
+// the specific phrase finds no plausible box. Boxes are scored for
+// plausibility in shop-logic. An implausible box is rejected and that
+// piece gets no dot, rather than a number on the wrong item. The piece
+// stays in the shopping list below the picture.
+async function detectBoxes(
   imageUrl: string,
   phrase: string,
   headers: Record<string, string>,
   hardDeadline: number,
   imgW: number,
   imgH: number
-): Promise<{ x: number; y: number; area: number; bx: number; by: number; bw: number; bh: number } | null> {
+): Promise<DetectionBox[]> {
   try {
     const submit = await fetch("https://queue.fal.run/fal-ai/florence-2-large/open-vocabulary-detection", {
       method: "POST",
       headers,
       body: JSON.stringify({ image_url: imageUrl, text_input: phrase }),
     });
-    if (!submit.ok) return null;
+    if (!submit.ok) return [];
     const { status_url, response_url } = await submit.json();
     const deadline = Math.min(Date.now() + 20000, hardDeadline);
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 1500));
       const st = await fetch(status_url, { headers });
       const sj = await st.json();
-      if (sj.status === "FAILED") return null;
+      if (sj.status === "FAILED") return [];
       if (sj.status !== "COMPLETED") continue;
       const out = await fetch(response_url, { headers });
       const oj = await out.json();
       const boxes: any[] = oj?.results?.bboxes || [];
-      if (!boxes.length) return null;
-      // The boxes are in the ORIGINAL image's pixel space. Do NOT use the
-      // width/height on Florence's own response image, because fal returns that
-      // annotated image downscaled (~55%), which pushed every hotspot to
-      // the bottom-right corner in live testing. Use the render's real
-      // dimensions, passed in from the render step.
+      if (!boxes.length) return [];
+      // Boxes are in the original image pixel space. The annotated image
+      // fal returns is downscaled, so the render dimensions are used.
       let W = imgW || Number(oj?.image?.width) || 0;
       let H = imgH || Number(oj?.image?.height) || 0;
       if (!W || !H) {
         const maxC = Math.max(...boxes.map((b) => Math.max(Number(b.x) + Number(b.w), Number(b.y) + Number(b.h))));
-        if (maxC <= 1000) { W = 1000; H = 1000; } else return null;
+        if (maxC <= 1000) { W = 1000; H = 1000; } else return [];
       }
-      let best: { x: number; y: number; area: number; bx: number; by: number; bw: number; bh: number } | null = null;
-      for (const b of boxes) {
-        const area = (Number(b.w) || 0) * (Number(b.h) || 0);
-        if (best && best.area >= area) continue;
-        const cx = ((Number(b.x) + Number(b.w) / 2) / W) * 100;
-        const cy = ((Number(b.y) + Number(b.h) / 2) / H) * 100;
-        const pct = (v: number) => Math.round(v * 10) / 10;
-        best = {
-          x: Math.min(96, Math.max(4, Math.round(cx))),
-          y: Math.min(96, Math.max(4, Math.round(cy))),
-          area,
-          bx: pct(Math.max(0, Math.min(100, (Number(b.x) / W) * 100))),
-          by: pct(Math.max(0, Math.min(100, (Number(b.y) / H) * 100))),
-          bw: pct(Math.max(0, Math.min(100, (Number(b.w) / W) * 100))),
-          bh: pct(Math.max(0, Math.min(100, (Number(b.h) / H) * 100))),
-        };
-      }
-      return best;
+      const pct = (v: number) => Math.round(v * 10) / 10;
+      return boxes
+        .map((b) => ({
+          bx: pct((Number(b.x) / W) * 100),
+          by: pct((Number(b.y) / H) * 100),
+          bw: pct((Number(b.w) / W) * 100),
+          bh: pct((Number(b.h) / H) * 100),
+        }))
+        .filter((b) => [b.bx, b.by, b.bw, b.bh].every((v) => Number.isFinite(v)));
     }
-    return null;
+    return [];
   } catch {
-    return null;
+    return [];
   }
 }
 
-// Find the furniture in the finished design and return numbered hotspots as
-// percentage positions on the image. Fail-soft: any problem returns [] and
-// the design itself is never blocked by detection.
-async function detectHotspots(imageUrl: string, headers: Record<string, string>, hardDeadline: number, imgW: number, imgH: number) {
-  const found = await Promise.all(
-    PHRASES.map(async ([phrase, piece]) => {
-      const r = await detectOne(imageUrl, phrase, headers, hardDeadline, imgW, imgH);
-      return r ? { piece, x: r.x, y: r.y, area: r.area, bx: r.bx, by: r.by, bw: r.bw, bh: r.bh } : null;
-    })
-  );
-  const sorted = found
-    .filter((h): h is { piece: string; x: number; y: number; area: number; bx: number; by: number; bw: number; bh: number } => h !== null)
-    .sort((a, b) => b.area - a.area);
-  // Drop duplicate detections of the same object. Florence sometimes
-  // returns nearly the same box for two phrases, which put two numbered
-  // dots on one spot in live testing. Two hotspots count as duplicates
-  // when their centres are very close or their boxes overlap heavily.
-  const kept: typeof sorted = [];
-  for (const h of sorted) {
-    const duplicate = kept.some((k) => {
-      const centreGap = Math.hypot(h.x - k.x, h.y - k.y);
-      const overlapW = Math.max(0, Math.min(h.bx + h.bw, k.bx + k.bw) - Math.max(h.bx, k.bx));
-      const overlapH = Math.max(0, Math.min(h.by + h.bh, k.by + k.bh) - Math.max(h.by, k.by));
-      const overlap = overlapW * overlapH;
-      const union = h.bw * h.bh + k.bw * k.bh - overlap;
-      const iou = union > 0 ? overlap / union : 0;
-      return centreGap < 6 || iou > 0.45;
-    });
-    if (!duplicate) kept.push(h);
+async function detectPiece(
+  imageUrl: string,
+  pick: PlanPickInput,
+  headers: Record<string, string>,
+  hardDeadline: number,
+  imgW: number,
+  imgH: number
+): Promise<DetectionCandidate | null> {
+  const specific = detectionPhrase(pick);
+  let found = bestBox(pick.piece, await detectBoxes(imageUrl, specific, headers, hardDeadline, imgW, imgH));
+  if (!found && Date.now() < hardDeadline - 3000) {
+    const generic = genericPhrase(pick.piece);
+    if (generic !== specific) {
+      found = bestBox(pick.piece, await detectBoxes(imageUrl, generic, headers, hardDeadline, imgW, imgH));
+    }
   }
-  return kept
-    .slice(0, 8)
-    .map((h, i) => ({ n: i + 1, piece: h.piece, x: h.x, y: h.y, bx: h.bx, by: h.by, bw: h.bw, bh: h.bh }));
+  return found ? { ...found, productId: pick.productId } : null;
+}
+
+// Find each planned piece in the finished design. Every hotspot carries
+// the planned productId, so tapping the number opens that exact product.
+// Fail soft: any problem returns fewer dots, never wrong dots, and the
+// design itself is never blocked by detection.
+async function detectHotspots(
+  imageUrl: string,
+  picks: PlanPickInput[],
+  headers: Record<string, string>,
+  hardDeadline: number,
+  imgW: number,
+  imgH: number
+) {
+  const planned = picks.filter((p) => PIECE_ORDER.includes(p.piece));
+  const targets = planned.length ? planned : PIECE_ORDER.map((piece) => ({ piece }));
+  const found = await Promise.all(
+    targets.map((pick) => detectPiece(imageUrl, pick, headers, hardDeadline, imgW, imgH))
+  );
+  return selectHotspots(found.filter((c): c is DetectionCandidate => c !== null));
 }
 
 // Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
@@ -140,21 +131,20 @@ export async function POST(req: NextRequest) {
   if (typeof imageUrl === "string" && imageUrl.length > 6000000)
     return NextResponse.json({ error: "That photo is too large. Please use a smaller photo." }, { status: 413 });
 
-  // Catalogue guidance: when the caller passes preselected real products,
-  // each one is tied to its piece in the prompt so the design is drawn
-  // around products that actually exist and can be bought.
+  // Catalogue guidance: each planned real product is named with its
+  // colour, material and shape traits and a placement rule, so the
+  // pictured item matches the product the tap will open. Exactly one of
+  // each planned piece is requested, with no extra competing pieces.
+  const validPicks: PlanPickInput[] = Array.isArray(picks)
+    ? picks.filter((p: any) => p && typeof p.piece === "string" && PIECE_ORDER.includes(p.piece))
+    : [];
   let fullPrompt = prompt;
-  if (Array.isArray(picks)) {
-    const lines = picks
-      .filter(
-        (p: any) =>
-          p && typeof p.piece === "string" && typeof p.look === "string" && p.look
-      )
-      .map(
-        (p: any) =>
-          `The ${String(p.piece).toLowerCase()} must look like this real product: ${p.look}.`
-      );
-    if (lines.length) fullPrompt = `${prompt} ${lines.join(" ")}`;
+  if (validPicks.length) {
+    const lines = validPicks.map((p) => renderGuidance(p));
+    fullPrompt =
+      `${prompt} Furnish with exactly these pieces and no others of their kind. ` +
+      `Do not add a second sofa, armchair, table, lamp, rug, artwork or curtains beyond the ones named here. ` +
+      lines.join(" ");
   }
 
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
@@ -187,7 +177,7 @@ export async function POST(req: NextRequest) {
             { status: 502 }
           );
         }
-        const hotspots = Date.now() < deadline - 4000 ? await detectHotspots(url, headers, deadline + 2000, imgW, imgH) : [];
+        const hotspots = Date.now() < deadline - 4000 ? await detectHotspots(url, validPicks, headers, deadline + 2000, imgW, imgH) : [];
         return NextResponse.json({ image: url, hotspots });
       }
       if (sj.status === "FAILED")
