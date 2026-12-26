@@ -339,8 +339,8 @@ export default function Studio() {
   const chipStyle = (active: boolean): React.CSSProperties => ({
     padding: "12px 18px",
     borderRadius: 999,
-    border: active ? "2px solid #4326c9" : "2px solid #d9d9e6",
-    background: active ? "#efeaff" : "#ffffff",
+    border: active ? "2px solid #96500f" : "2px solid rgba(59,35,20,.22)",
+    background: active ? "#f4ecdd" : "#ffffff",
     fontWeight: 700,
     fontSize: 16,
     cursor: "pointer",
@@ -350,7 +350,7 @@ export default function Studio() {
     display: "inline-block",
     padding: "12px 20px",
     borderRadius: 12,
-    background: "#0b1020",
+    background: "#3b2314",
     color: "#ffffff",
     fontWeight: 700,
     textDecoration: "none",
@@ -361,8 +361,8 @@ export default function Studio() {
     padding: "12px 20px",
     borderRadius: 12,
     background: "#ffffff",
-    color: "#0b1020",
-    border: "2px solid #0b1020",
+    color: "#3b2314",
+    border: "2px solid #3b2314",
     fontWeight: 700,
     textDecoration: "none",
   };
@@ -380,7 +380,7 @@ export default function Studio() {
         <button type="button" style={chipStyle(country === "US")} onClick={() => setCountry("US")}>United States (USD)</button>
       </div>
       <div className="drop">
-        {photo ? <img src={photo} alt="Your room" /> : <p style={{ color: "#5b6474", fontWeight: 700 }}>Add a photo of your room to start.</p>}
+        {photo ? <img src={photo} alt="Your room" /> : <p style={{ color: "#7a6353", fontWeight: 700 }}>Add a photo of your room to start.</p>}
         <div className="upload-actions">
           <label className="cta" style={{ cursor: "pointer" }}>
             Take a photo
@@ -473,7 +473,7 @@ export default function Studio() {
                       height: 34,
                       borderRadius: "50%",
                       border: "2px solid #ffffff",
-                      background: "linear-gradient(135deg, #6c4dff, #ff5a3c)",
+                      background: "linear-gradient(150deg, #c8742a, #96500f)",
                       color: "#ffffff",
                       fontWeight: 800,
                       fontSize: 16,
@@ -494,7 +494,7 @@ export default function Studio() {
             <section className="panel" id="buypanel" style={{ marginTop: 26 }}>
               <h2 style={{ marginTop: 0 }}>Buy the {piece.toLowerCase()}</h2>
               {matchLoading && (
-                <p style={{ color: "#5b6474", fontWeight: 600 }}>
+                <p style={{ color: "#7a6353", fontWeight: 600 }}>
                   Finding the closest real products you can buy.
                 </p>
               )}
@@ -507,7 +507,7 @@ export default function Studio() {
                         display: "flex",
                         gap: 14,
                         alignItems: "flex-start",
-                        border: "2px solid #e6e2f5",
+                        border: "2px solid rgba(59,35,20,.14)",
                         borderRadius: 14,
                         padding: 12,
                         background: "#ffffff",
@@ -520,10 +520,10 @@ export default function Studio() {
                       />
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <p style={{ margin: "0 0 4px", fontWeight: 700 }}>{m.name}</p>
-                        <p style={{ margin: "0 0 2px", fontWeight: 700, color: "#4326c9" }}>
+                        <p style={{ margin: "0 0 2px", fontWeight: 700, color: "#96500f" }}>
                           {m.matchLabel}
                         </p>
-                        <p style={{ margin: "0 0 4px", color: "#5b6474", fontWeight: 600 }}>
+                        <p style={{ margin: "0 0 4px", color: "#7a6353", fontWeight: 600 }}>
                           Sold by {m.retailer}
                         </p>
                         <p style={{ margin: "0 0 10px", fontWeight: 800, fontSize: 18 }}>
@@ -551,7 +551,7 @@ export default function Studio() {
               )}
               {!matchLoading && matchDone && matches.length === 0 && (
                 <>
-                  <p style={{ color: "#5b6474", fontWeight: 600 }}>
+                  <p style={{ color: "#7a6353", fontWeight: 600 }}>
                     No matched products for this piece yet.
                   </p>
                   <p style={{ fontWeight: 800, fontSize: 18, margin: "18px 0 10px" }}>
@@ -569,7 +569,7 @@ export default function Studio() {
               {!matchLoading && matchDone && (
                 <div style={{ marginTop: 22 }}>
                   <p style={{ fontWeight: 800, fontSize: 18, margin: "0 0 6px" }}>Change this item</p>
-                  <p style={{ color: "#5b6474", fontWeight: 600, margin: "0 0 12px" }}>
+                  <p style={{ color: "#7a6353", fontWeight: 600, margin: "0 0 12px" }}>
                     See the {piece.toLowerCase()} in another style.
                   </p>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
@@ -591,7 +591,7 @@ export default function Studio() {
 
           <section className="panel" id="shop" style={{ marginTop: 26 }}>
             <h2 style={{ marginTop: 0 }}>Shop this look</h2>
-            <p style={{ color: "#5b6474", fontWeight: 600 }}>
+            <p style={{ color: "#7a6353", fontWeight: 600 }}>
               {hotspots.length
                 ? "Every new item in your design has a number on the picture. Tap a number, or tap it in the list, then pick a store to buy that item."
                 : "Like a piece in your new room? Tap it below, then pick a store."}
@@ -631,7 +631,7 @@ export default function Studio() {
               ))}
             </div>
 
-            <p style={{ color: "#5b6474", fontWeight: 600, marginTop: 20 }}>
+            <p style={{ color: "#7a6353", fontWeight: 600, marginTop: 20 }}>
               Tip: open two or three stores and compare the same piece, because prices
               for the same item can differ a lot.
             </p>
