@@ -7,9 +7,9 @@ export const metadata: Metadata = {
 
 export default function Guides() {
   return (
-    <main style={{ maxWidth: 760, margin: "0 auto", padding: "48px 24px", lineHeight: 1.7 }}>
+    <main className="prose"><span className="kicker">Guides</span>
       <h1>Room design guides</h1>
-      <p>Short, practical guides from the PictureMyRoom team. Each one is written to help you plan a real room with real furniture and a budget you choose.</p>
+      <p className="lede">Short, practical guides from the PictureMyRoom team. Each one is written to help you plan a real room with real furniture and a budget you choose.</p>
 
       <h2>Small living room ideas that actually fit</h2>
       <p>A small living room feels bigger when every piece earns its place. Start with the sofa, because it sets the scale for everything else. Choose a sofa that leaves a clear walking path to the door and the window. A sofa that fills the whole wall can look generous in a shop and crowded at home.</p>
