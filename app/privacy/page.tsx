@@ -1,15 +1,18 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "../seo";
+import Breadcrumbs from "../Breadcrumbs";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy & Affiliate Disclosure",
-  description:
-    "How PictureMyRoom handles your room photos and data, plus our affiliate disclosure: product links may earn us a commission at no extra cost to you.",
-};
+export const metadata = pageMetadata({
+  title: "Privacy Policy and Affiliate Disclosure",
+  description: "How PictureMyRoom handles your room photos and data, plus our affiliate disclosure. Product links may earn us a commission at no extra cost to you.",
+  path: "/privacy",
+  keywords: ["PictureMyRoom privacy policy", "affiliate disclosure", "room photo privacy"],
+});
 
 export default function Privacy() {
   return (
     <main className="prose">
       <style>{`.pt{border-collapse:collapse;width:100%;margin:12px 0}.pt th,.pt td{border:1px solid rgba(59,35,20,.18);padding:8px 10px;text-align:left;vertical-align:top;font-size:15px}.shortbox{background:#f4ecdd;border:1px solid rgba(59,35,20,.15);border-radius:20px;padding:16px 18px;margin:18px 0}`}</style>
+      <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Privacy", path: "/privacy" }]} />
       <h1>Privacy Policy and Affiliate Disclosure</h1>
       <p><em>Operated by Picture My Room · Effective December 6, 2026 · Last updated December 6, 2026</em></p>
       <p><em>Privacy contact: contact@picturemyroom.com · Nova Scotia, Canada · Website: picturemyroom.com</em></p>
