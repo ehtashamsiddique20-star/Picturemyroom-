@@ -8,8 +8,8 @@ export const metadata: Metadata = {
 
 export default function Privacy() {
   return (
-    <main style={{ maxWidth: 760, margin: "0 auto", padding: "48px 24px", lineHeight: 1.7 }}>
-      <style>{`.pt{border-collapse:collapse;width:100%;margin:12px 0}.pt th,.pt td{border:1px solid #ddd;padding:8px 10px;text-align:left;vertical-align:top;font-size:15px}.shortbox{background:#f6f6fb;border:1px solid #e3e3ee;border-radius:14px;padding:16px 18px;margin:18px 0}`}</style>
+    <main className="prose">
+      <style>{`.pt{border-collapse:collapse;width:100%;margin:12px 0}.pt th,.pt td{border:1px solid rgba(59,35,20,.18);padding:8px 10px;text-align:left;vertical-align:top;font-size:15px}.shortbox{background:#f4ecdd;border:1px solid rgba(59,35,20,.15);border-radius:20px;padding:16px 18px;margin:18px 0}`}</style>
       <h1>Privacy Policy and Affiliate Disclosure</h1>
       <p><em>Operated by Picture My Room · Effective December 6, 2026 · Last updated December 6, 2026</em></p>
       <p><em>Privacy contact: contact@picturemyroom.com · Nova Scotia, Canada · Website: picturemyroom.com</em></p>
