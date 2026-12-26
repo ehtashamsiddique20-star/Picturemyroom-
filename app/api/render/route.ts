@@ -126,17 +126,34 @@ export async function POST(req: NextRequest) {
   const { prompt, imageUrl, picks } = body ?? {};
   const key = process.env.FAL_KEY;
   if (!key) return NextResponse.json({ error: "The design service is not configured yet." }, { status: 500 });
-  if (!prompt || !imageUrl)
-    return NextResponse.json({ error: "prompt and imageUrl are required" }, { status: 400 });
-  if (typeof imageUrl === "string" && imageUrl.length > 6000000)
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000)
+    return NextResponse.json({ error: "That design request could not be read. Please try again." }, { status: 400 });
+  if (typeof imageUrl !== "string" || !imageUrl)
+    return NextResponse.json({ error: "Please add a room photo first." }, { status: 400 });
+  const isDataImage = /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(imageUrl);
+  const isHttpsImage = /^https:\/\//i.test(imageUrl);
+  if (!isDataImage && !isHttpsImage)
+    return NextResponse.json({ error: "That photo could not be read. Please try a different photo." }, { status: 400 });
+  if (imageUrl.length > 6000000)
     return NextResponse.json({ error: "That photo is too large. Please use a smaller photo." }, { status: 413 });
 
   // Catalogue guidance: each planned real product is named with its
   // colour, material and shape traits and a placement rule, so the
   // pictured item matches the product the tap will open. Exactly one of
   // each planned piece is requested, with no extra competing pieces.
+  const cleanText = (v: any, max: number) =>
+    typeof v === "string" && v.length <= max ? v : undefined;
   const validPicks: PlanPickInput[] = Array.isArray(picks)
-    ? picks.filter((p: any) => p && typeof p.piece === "string" && PIECE_ORDER.includes(p.piece))
+    ? picks
+        .filter((p: any) => p && typeof p.piece === "string" && PIECE_ORDER.includes(p.piece))
+        .slice(0, PIECE_ORDER.length)
+        .map((p: any) => ({
+          piece: p.piece,
+          productId: cleanText(p.productId, 80),
+          name: cleanText(p.name, 160),
+          look: cleanText(p.look, 240),
+          colour: cleanText(p.colour, 60),
+        }))
     : [];
   let fullPrompt = prompt;
   if (validPicks.length) {
