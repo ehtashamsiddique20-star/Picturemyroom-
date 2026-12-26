@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     picks: PIECES.filter((piece) => picks.has(piece)).map((piece) => {
       const p = picks.get(piece)!;
-      return { piece, productId: p.id, name: p.name, look: p.look };
+      return { piece, productId: p.id, name: p.name, look: p.look, colour: p.colour, retailer: p.retailer, price: p.price, currency: p.currency };
     }),
   });
 }
