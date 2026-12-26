@@ -44,14 +44,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "That request could not be read. Please try again." }, { status: 400 });
   }
   const { style, budget } = body ?? {};
-  const budgetNum = typeof budget === "number" && budget > 0 ? budget : null;
+  const styleName = typeof style === "string" && style.length <= 60 ? style : null;
+  const budgetNum =
+    typeof budget === "number" && Number.isFinite(budget) && budget > 0 && budget <= 100000
+      ? budget
+      : null;
 
   // Candidate pool per piece: products that fit the style when the
   // catalogue has any, otherwise every product for that piece.
   const pools = new Map<string, Product[]>();
   for (const piece of PIECES) {
     const all = PRODUCTS.filter((p) => p.piece === piece);
-    const styled = style ? all.filter((p) => p.styles.includes(style)) : [];
+    const styled = styleName ? all.filter((p) => p.styles.includes(styleName)) : [];
     pools.set(piece, styled.length ? styled : all);
   }
 
@@ -95,7 +99,26 @@ export async function POST(req: NextRequest) {
         picks.set(s.piece, s.product);
       }
     }
-    for (const piece of PIECES) {
+    // Hard ceiling: if the cheapest full set still exceeds the budget,
+    // rebuild as a smaller honest plan inside budget, highest priority
+    // pieces first, cheapest product per piece. No upgrades in this mode,
+    // so one expensive piece cannot eat the whole budget.
+    let subsetMode = false;
+    if (total > budgetNum) {
+      subsetMode = true;
+      picks.clear();
+      total = 0;
+      for (const piece of PIECES) {
+        const all = PRODUCTS.filter((p) => p.piece === piece);
+        if (!all.length) continue;
+        const cheapest = all.reduce((a, b) => (b.price < a.price ? b : a));
+        if (total + cheapest.price <= budgetNum) {
+          picks.set(piece, cheapest);
+          total += cheapest.price;
+        }
+      }
+    }
+    for (const piece of subsetMode ? [] : PIECES) {
       const current = picks.get(piece);
       if (!current) continue;
       const room = budgetNum - (total - current.price);
@@ -109,7 +132,11 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const planTotal = Array.from(picks.values()).reduce((sum, p) => sum + p.price, 0);
   return NextResponse.json({
+    total: Math.round(planTotal * 100) / 100,
+    budget: budgetNum,
+    withinBudget: budgetNum === null ? null : planTotal <= budgetNum,
     picks: PIECES.filter((piece) => picks.has(piece)).map((piece) => {
       const p = picks.get(piece)!;
       return { piece, productId: p.id, name: p.name, look: p.look, colour: p.colour, retailer: p.retailer, price: p.price, currency: p.currency };
