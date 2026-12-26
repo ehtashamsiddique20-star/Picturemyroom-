@@ -1,19 +1,22 @@
 import Plans from "./Plans";
 import BeforeAfter from "./BeforeAfter";
+import JsonLd from "./JsonLd";
+import { pageMetadata, faqJsonLd } from "./seo";
+import { STYLES } from "./styles-data";
+import { GUIDES } from "./guides-data";
+
+export const metadata = pageMetadata({
+  title: "AI Interior Design From Your Room Photo",
+  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in seconds, and shop real furniture inside your budget. First 5 designs free.",
+  path: "/",
+  keywords: ["AI interior design", "AI room redesign", "room redesign from photo", "AI interior designer Canada", "shoppable furniture", "budget room makeover"],
+});
 
 const HERO_IMG =
   "https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=1200&q=80&auto=format&fit=crop";
 const EXAMPLE_IMG =
   "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=1400&q=80&auto=format&fit=crop";
 
-const STYLES = [
-  { name: "Warm Minimalist", note: "Soft neutrals, calm and uncluttered", img: "https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=800&q=80&auto=format&fit=crop" },
-  { name: "South Asian", note: "Rich colour, pattern and warmth", img: "https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?w=800&q=80&auto=format&fit=crop" },
-  { name: "Scandinavian", note: "Light wood and airy space", img: "https://images.unsplash.com/photo-1598928506311-c55ded91a20c?w=800&q=80&auto=format&fit=crop" },
-  { name: "Luxury", note: "Elegant finishes, hotel feeling", img: "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=800&q=80&auto=format&fit=crop" },
-  { name: "Modern Minimalist", note: "Clean lines, nothing extra", img: "https://images.unsplash.com/photo-1600566753086-00f18fb6b3ea?w=800&q=80&auto=format&fit=crop" },
-  { name: "Traditional", note: "Classic comfort that lasts", img: "https://images.unsplash.com/photo-1567016432779-094069958ea5?w=800&q=80&auto=format&fit=crop" },
-];
 
 const FAQS = [
   {
@@ -38,12 +41,27 @@ const FAQS = [
   },
 ];
 
+const howToJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "HowTo",
+  name: "How to redesign a room from a photo with PictureMyRoom",
+  description: "Upload a room photo, pick a style and budget, see the redesign, then tap numbered items to shop real furniture.",
+  totalTime: "PT1M",
+  step: [
+    { "@type": "HowToStep", position: 1, name: "Take a photo of your room", text: "Take a photo of your room or upload one you already have." },
+    { "@type": "HowToStep", position: 2, name: "Pick a style and set your budget", text: "Choose an interior design style and set one total budget for the whole room." },
+    { "@type": "HowToStep", position: 3, name: "See your new room", text: "See your redesigned room with a before and after view. Your walls, windows and layout stay the same." },
+    { "@type": "HowToStep", position: 4, name: "Tap any item to shop it", text: "Tap a numbered item to see the closest real product first, its price and the store that sells it." },
+  ],
+};
+
 export default function Home() {
   return (
     <main>
+      <JsonLd data={[faqJsonLd(FAQS), howToJsonLd]} />
       <section className="hero-shell">
         <div className="hero-copy">
-          <span className="eyebrow">AI interior design</span>
+          <span className="eyebrow">AI interior design from your photo</span>
           <h1>Your room, <em>beautifully redesigned</em> in seconds.</h1>
           <p>
             Upload one photo and see your own room redesigned in your style, with real
@@ -63,11 +81,11 @@ export default function Home() {
         <div className="showcase">
           <div className="photo-card">
             <div className="photo-inner">
-              <BeforeAfter src={HERO_IMG} alt="A living room redesigned by PictureMyRoom" />
+              <BeforeAfter src={HERO_IMG} alt="Living room redesigned by PictureMyRoom AI interior design from a room photo" priority />
             </div>
           </div>
           <div className="before-card" aria-hidden="true">
-            <img src={HERO_IMG} alt="" />
+            <img src={HERO_IMG} alt="" width={400} height={300} loading="lazy" decoding="async" />
             <span>Your photo</span>
           </div>
           <div className="price-chip">
@@ -130,12 +148,12 @@ export default function Home() {
             <span className="kicker">Styles</span>
             <h2>A look for every home</h2>
           </div>
-          <p>Nine styles in the Studio, from Warm Minimalist to South Asian. Tap a style to start designing.</p>
+          <p>Nine featured styles, from Warm Minimalist to South Asian. Open a style to learn what makes it work, then try it on your room.</p>
         </div>
         <div className="styles-grid">
           {STYLES.map((s) => (
-            <a className="style-card" href="/studio" key={s.name}>
-              <img src={s.img} alt={`${s.name} room style`} loading="lazy" />
+            <a className="style-card" href={`/styles/${s.slug}`} key={s.slug} aria-label={`${s.name} interior design ideas`}>
+              <img src={s.img} alt={s.imgAlt} width={800} height={1000} loading="lazy" decoding="async" />
               <span className="style-label"><strong>{s.name}</strong><span>{s.note}</span></span>
             </a>
           ))}
@@ -153,7 +171,7 @@ export default function Home() {
           </div>
           <div className="flow">
             <div className="flow-room" aria-label="Example room with numbered items">
-              <BeforeAfter src={EXAMPLE_IMG} alt="Example living room redesign with numbered items" />
+              <BeforeAfter src={EXAMPLE_IMG} alt="Example AI living room redesign with numbered shoppable furniture items" />
               <span className="hotspot" style={{ left: "48%", top: "57%" }}>1</span>
               <span className="hotspot" style={{ left: "61%", top: "36%" }}>2</span>
               <span className="hotspot" style={{ left: "27%", top: "80%" }}>3</span>
@@ -172,6 +190,28 @@ export default function Home() {
       </section>
 
       <Plans />
+
+      <section className="section" id="guides">
+        <div className="section-head">
+          <div>
+            <span className="kicker">Guides</span>
+            <h2>Room design guides that help</h2>
+          </div>
+          <p>Practical advice for small rooms, real budgets and colours that last. Read a guide, then preview the ideas in your own room.</p>
+        </div>
+        <div className="grid">
+          {GUIDES.map((g) => (
+            <article className="card guide-index-card" key={g.slug}>
+              <img src={g.img} alt={g.imgAlt} width={800} height={520} loading="lazy" decoding="async" />
+              <h3><a href={`/guides/${g.slug}`}>{g.heading}</a></h3>
+              <p>{g.lede}</p>
+            </article>
+          ))}
+        </div>
+        <p style={{ textAlign: "center", marginTop: 22 }}>
+          <a className="btn-secondary" href="/guides">Read all room design guides</a>
+        </p>
+      </section>
 
       <section className="section" id="faq">
         <div className="section-head">

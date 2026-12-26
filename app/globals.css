@@ -234,3 +234,24 @@ figcaption { font-size: 13.5px; font-weight: 750; color: var(--muted); margin-to
   html { scroll-behavior: auto; }
   * { transition: none !important; }
 }
+
+/* SEO and accessibility additions. Breadcrumbs, article media, skip
+   link and stronger contrast on small clay text. */
+.skip-link { position: absolute; left: -9999px; top: 0; background: var(--brown); color: var(--bg); padding: 14px 20px; border-radius: 0 0 16px 0; font-weight: 800; z-index: 60; }
+.skip-link:focus { left: 0; }
+.breadcrumbs { margin: 0 0 22px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.breadcrumbs ol { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
+.breadcrumbs li + li::before { content: "›"; margin-right: 8px; color: var(--clay-dark); }
+.breadcrumbs a { color: var(--clay-dark); padding: 6px 2px; }
+.section-head h1 { font-size: clamp(38px, 5vw, 58px); line-height: 1.05; margin: 0; color: var(--brown); max-width: 680px; }
+.article-hero { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 28px; box-shadow: var(--shadow-soft); margin: 10px 0 26px; display: block; background: var(--beige-soft); }
+.guide-index-card img { width: 100%; height: auto; aspect-ratio: 20 / 13; object-fit: cover; border-radius: 18px; display: block; margin-bottom: 18px; background: var(--beige-soft); }
+.guide-index-card h2, .guide-index-card h3 { font-size: 27px; margin: 0 0 9px; }
+.guide-index-card h2 a, .guide-index-card h3 a { color: var(--brown); }
+.prose ul { padding-left: 22px; }
+.prose li { margin: 7px 0; }
+.kicker { color: var(--clay-dark); }
+.nav-links a.nav-cta { background: var(--clay-dark); }
+.plan-badge { background: var(--clay-dark); }
+.hotspot { background: var(--clay-dark); }
+.cta { background: linear-gradient(150deg, var(--clay), var(--clay-dark) 60%, #7d420b); }

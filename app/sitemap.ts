@@ -1,14 +1,26 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "./seo";
+import { STYLES } from "./styles-data";
+import { GUIDES } from "./guides-data";
 
-// Ready for launch day: when the robots block is lifted, this sitemap is what
-// Google reads first. Until then robots.txt disallows all crawling.
+// Every indexable page. Sign in is left out on purpose, because account
+// pages do not belong in search results.
 export default function sitemap(): MetadataRoute.Sitemap {
-  const base = "https://picturemyroom.com";
+  const lastModified = new Date("2026-12-26");
+  const page = (path: string, changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"], priority: number) => ({
+    url: `${SITE_URL}${path === "/" ? "" : path}`,
+    lastModified,
+    changeFrequency,
+    priority,
+  });
   return [
-    { url: `${base}/`, changeFrequency: "weekly", priority: 1 },
-    { url: `${base}/studio`, changeFrequency: "weekly", priority: 0.9 },
-    { url: `${base}/guides`, changeFrequency: "weekly", priority: 0.8 },
-    { url: `${base}/about`, changeFrequency: "monthly", priority: 0.5 },
-    { url: `${base}/privacy`, changeFrequency: "yearly", priority: 0.3 },
+    page("/", "weekly", 1),
+    page("/studio", "weekly", 0.9),
+    page("/styles", "weekly", 0.85),
+    ...STYLES.map((s) => page(`/styles/${s.slug}`, "monthly", 0.8)),
+    page("/guides", "weekly", 0.85),
+    ...GUIDES.map((g) => page(`/guides/${g.slug}`, "monthly", 0.75)),
+    page("/about", "monthly", 0.5),
+    page("/privacy", "yearly", 0.3),
   ];
 }

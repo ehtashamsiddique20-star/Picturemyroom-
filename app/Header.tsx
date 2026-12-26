@@ -25,14 +25,15 @@ export default function Header() {
         </svg>
         <span className="brand-name">Picture<span className="brand-grad">MyRoom</span></span>
       </a>
-      <div className="nav-links">
+      <nav className="nav-links" aria-label="Main">
         <a href="/">Home</a>
         <a href="/studio">Studio</a>
+        <a href="/styles">Styles</a>
         <a href="/guides">Guides</a>
         <a href="/#plans">Plans</a>
         <a href="/login">Sign in</a>
         <a className="nav-cta" href="/studio">Design free</a>
-      </div>
+      </nav>
     </header>
   );
 }
