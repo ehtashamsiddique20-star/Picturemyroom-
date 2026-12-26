@@ -1,5 +1,6 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
 
 const STYLES = [
   "Warm Minimalist", "South Asian", "Modern", "Scandinavian", "Boho",
@@ -42,6 +43,44 @@ type MatchProduct = {
   look: string;
   matchLabel: string;
 };
+
+type Usage = {
+  plan: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  globalCap: number;
+  globalUsed: number;
+  resets: string;
+};
+
+function deviceId(): string {
+  try {
+    let id = localStorage.getItem("pmr.deviceId") || "";
+    if (!/^[A-Za-z0-9_-]{16,80}$/.test(id)) {
+      id = crypto.randomUUID().replace(/-/g, "");
+      localStorage.setItem("pmr.deviceId", id);
+    }
+    return id;
+  } catch {
+    return "browser-device-unknown";
+  }
+}
+
+async function authHeaders(): Promise<Record<string, string>> {
+  try {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) return {};
+    const sb = createClient(url, key);
+    const { data } = await sb.auth.getSession();
+    return data.session?.access_token
+      ? { Authorization: `Bearer ${data.session.access_token}` }
+      : {};
+  } catch {
+    return {};
+  }
+}
 
 type PlanPick = {
   piece: string;
@@ -171,6 +210,20 @@ export default function Studio() {
   const [planPicks, setPlanPicks] = useState<Record<string, PlanPick>>({});
   const [forcedPicks, setForcedPicks] = useState<Record<string, MatchProduct>>({});
   const [matchStyle, setMatchStyle] = useState(STYLES[0]);
+  const [usage, setUsage] = useState<Usage | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const headers = { ...(await authHeaders()), "x-device-id": deviceId() };
+        const res = await fetch("/api/usage", { headers });
+        const data = await res.json();
+        if (data?.usage) setUsage(data.usage);
+      } catch {
+        // The server still enforces every limit before a design starts.
+      }
+    })();
+  }, []);
   const timer = useRef<any>(null);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -295,8 +348,8 @@ export default function Studio() {
 
       const res = await fetch("/api/render", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt, imageUrl: photo, picks }),
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId() }),
       });
       // Read as text first: some failures (e.g. photo too large) come back as
       // plain text, and parsing them as JSON is what produced the old
@@ -304,6 +357,7 @@ export default function Studio() {
       const text = await res.text();
       let data: any = null;
       try { data = JSON.parse(text); } catch { /* not JSON, handled below */ }
+      if (data?.usage) setUsage(data.usage);
       if (!res.ok) {
         if (res.status === 413)
           throw new Error("That photo is too large. Please try a different photo.");
@@ -431,6 +485,12 @@ export default function Studio() {
         <span>Small room or rental friendly: space-saving pieces, no permanent changes</span>
       </label>
 
+      {usage && (
+        <p role="status" style={{ marginTop: 20, fontWeight: 700 }}>
+          You have {usage.remaining} of {usage.limit} designs left on your {usage.plan} plan. {usage.resets}
+          {usage.remaining === 0 ? <> <a href="/login">Sign in or create a free account</a> or <a href="/#plans">see Gold and Premium</a>.</> : null}
+        </p>
+      )}
       <div style={{ marginTop: 22 }}>
         <button className="cta" disabled={!photo || busy} onClick={generate}>
           {busy ? "Designing…" : "Quick design for free"}
@@ -438,7 +498,11 @@ export default function Studio() {
         {busy && <span className="timer"> {secs}s. Good designs take a few seconds.</span>}
       </div>
 
-      {error && <div className="err">{error}</div>}
+      {error && (
+        <div className="err">
+          {error} <a href="/login">Sign in</a> or <a href="/#plans">see plans</a>.
+        </div>
+      )}
 
       </div>
       {result && (
