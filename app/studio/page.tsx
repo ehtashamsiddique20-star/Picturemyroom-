@@ -341,7 +341,7 @@ export default function Studio() {
         const planRes = await fetch("/api/plan", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ style: effectiveStyle, country, budget }),
+          body: JSON.stringify({ style: effectiveStyle, country, budget, roomType }),
         });
         const planData = await planRes.json();
         if (Array.isArray(planData?.picks)) picks = planData.picks;
@@ -366,7 +366,7 @@ export default function Studio() {
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle }),
+        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle, roomType, budget, currency }),
       });
       // Read as text first: some failures (e.g. photo too large) come back as
       // plain text, and parsing them as JSON is what produced the old
@@ -439,20 +439,30 @@ export default function Studio() {
     textDecoration: "none",
   };
 
+  const shoppingPieces = [
+    "Sofa", "Armchair", "Coffee table", "Side table", "Rug",
+    "Floor lamp", "Wall art", "Curtains",
+  ].filter((pc) => planPicks[pc]);
+  const numberForPiece = (pc: string) => shoppingPieces.indexOf(pc) + 1;
+  const locatedCount = shoppingPieces.filter((pc) =>
+    hotspots.some((spot) => spot.piece === pc)
+  ).length;
+
   return (
-    <main className="wrap">
-      <section className="studio-hero">
+    <main className="wrap studio-wrap">
+      <section className="studio-hero studio-hero-compact">
         <h1>Design Studio</h1>
-        <p>Upload a room photo, choose your style and budget, and create a polished AI redesign that keeps your room layout. Your first 5 designs are free with no account. Browse <a href="/styles" style={{ color: "#e8dcc8", textDecoration: "underline" }}>interior design styles</a> or read our <a href="/guides" style={{ color: "#e8dcc8", textDecoration: "underline" }}>room design guides</a> first if you like.</p>
+        <p>Your first 5 designs are free. No account needed. Then 2 designs a week with a free account.</p>
+        <ol className="studio-steps" aria-label="How it works">
+          <li><span>1</span>Add photo</li>
+          <li><span>2</span>Choose style and budget</li>
+          <li><span>3</span>Create design</li>
+        </ol>
       </section>
-      <div className="panel">
-      <label className="lbl" style={{ marginTop: 0 }}>Your country</label>
-      <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
-        <button type="button" style={chipStyle(country === "CA")} onClick={() => setCountry("CA")}>Canada (CAD)</button>
-        <button type="button" style={chipStyle(country === "US")} onClick={() => setCountry("US")}>United States (USD)</button>
-      </div>
-      <div className="drop">
-        {photo ? <img src={photo} alt="Your uploaded room photo before redesign" /> : <p style={{ color: "#7a6353", fontWeight: 700 }}>Add a photo of your room to start.</p>}
+      <div className="panel studio-panel">
+      <h2 className="studio-step-title"><span>1</span> Add your room photo <small>Required</small></h2>
+      <div className="drop studio-drop">
+        {photo ? <img src={photo} alt="Your uploaded room photo before redesign" /> : <p className="photo-required">Add a photo of your room to start.</p>}
         <div className="upload-actions">
           <label className="cta" style={{ cursor: "pointer" }}>
             Take a photo
@@ -463,62 +473,84 @@ export default function Studio() {
             <input type="file" accept="image/*" hidden onChange={onFile} />
           </label>
         </div>
+        <p className="photo-tips">Whole room. Good light. JPG or PNG.</p>
+        <p className="photo-privacy">Your photo is used to make your design.</p>
       </div>
 
-      <label className="lbl" htmlFor="studio-style">Style</label>
+      <h2 className="studio-step-title"><span>2</span> Choose style and budget</h2>
+      <label className="lbl" style={{ marginTop: 0 }}>Your country</label>
+      <div className="country-actions" role="group" aria-label="Your country">
+        <button type="button" aria-pressed={country === "CA"} style={chipStyle(country === "CA")} onClick={() => setCountry("CA")}>Canada (CAD)</button>
+        <button type="button" aria-pressed={country === "US"} style={chipStyle(country === "US")} onClick={() => setCountry("US")}>United States (USD)</button>
+      </div>
+
+      <label className="lbl" htmlFor="studio-style">Choose a style</label>
       <select id="studio-style" value={style} onChange={(e) => setStyle(e.target.value)}>
         {STYLES.map((s) => <option key={s}>{s}</option>)}
       </select>
 
-      <label className="lbl" htmlFor="studio-room-type">Room type</label>
+      <label className="lbl" htmlFor="studio-room-type">Choose room type</label>
       <select id="studio-room-type" value={roomType} onChange={(e) => setRoomType(e.target.value)}>
         {ROOM_TYPES.map((s) => <option key={s}>{s}</option>)}
       </select>
 
-      <label className="lbl">Room budget (total, {country === "CA" ? "CAD" : "USD"})</label>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+      <label className="lbl">Choose room budget (total, {country === "CA" ? "CAD" : "USD"})</label>
+      <div className="budget-actions">
         {[500, 1000, 2000, 5000].map((amt) => (
-          <button key={amt} type="button" style={chipStyle(budget === amt)} onClick={() => setBudget(amt)}>
+          <button key={amt} type="button" aria-pressed={budget === amt} style={chipStyle(budget === amt)} onClick={() => setBudget(amt)}>
             ${amt.toLocaleString()}
           </button>
         ))}
       </div>
-      <input type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} aria-label="Custom budget amount" />
-
-      <label className="lbl" htmlFor="studio-keep">Anything you want to KEEP, exactly as it is?</label>
-      <input id="studio-keep" type="text" value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Example: my sofa, the wooden bookcase" />
-
-      <label className="lbl" htmlFor="studio-remove">Anything you want REMOVED?</label>
-      <input id="studio-remove" type="text" value={remove} onChange={(e) => setRemove(e.target.value)} placeholder="Example: the old TV, the clutter on the table" />
-
-      <label className="lbl" htmlFor="studio-notes">Describe your room or what you want (optional)</label>
-      <input id="studio-notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Example: need a reading corner and storage for kids' toys" />
-
-      <label className="lbl" htmlFor="studio-colours">Colours you love or want to avoid (optional)</label>
-      <input id="studio-colours" type="text" value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Example: love sage and cream, avoid grey" />
-
-      <label className="lbl">Room size in feet (optional)</label>
-      <div style={{ display: "flex", gap: 10 }}>
-        <input type="number" min={0} value={dimL} onChange={(e) => setDimL(e.target.value)} placeholder="Length" aria-label="Room length in feet" />
-        <input type="number" min={0} value={dimW} onChange={(e) => setDimW(e.target.value)} placeholder="Width" aria-label="Room width in feet" />
-        <input type="number" min={0} value={dimH} onChange={(e) => setDimH(e.target.value)} placeholder="Height" aria-label="Room height in feet" />
+      <label className="lbl" htmlFor="studio-custom-budget">Or enter your budget</label>
+      <div className="budget-input">
+        <span aria-hidden="true">$</span>
+        <input id="studio-custom-budget" type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} aria-label={`Custom budget amount in ${country === "CA" ? "Canadian dollars" : "US dollars"}`} />
+        <strong>{country === "CA" ? "CAD" : "USD"}</strong>
       </div>
 
-      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 16, fontWeight: 600, cursor: "pointer" }}>
-        <input type="checkbox" checked={smallRoom} onChange={(e) => setSmallRoom(e.target.checked)} style={{ marginTop: 4, width: 18, height: 18 }} />
+      <h2 className="studio-step-title"><span>3</span> Create your design</h2>
+      <p className="optional-note">Details below are optional. Add only what matters to you.</p>
+
+      <label className="lbl" htmlFor="studio-keep">Anything you want to KEEP, exactly as it is? <span className="optional-tag">Optional</span></label>
+      <textarea id="studio-keep" rows={2} value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Example: my sofa" />
+
+      <label className="lbl" htmlFor="studio-remove">Anything you want REMOVED? <span className="optional-tag">Optional</span></label>
+      <textarea id="studio-remove" rows={2} value={remove} onChange={(e) => setRemove(e.target.value)} placeholder="Example: old TV" />
+
+      <label className="lbl" htmlFor="studio-notes">Describe your room or what you want <span className="optional-tag">Optional</span></label>
+      <textarea id="studio-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Example: reading corner" />
+
+      <label className="lbl" htmlFor="studio-colours">Colours you love or want to avoid <span className="optional-tag">Optional</span></label>
+      <textarea id="studio-colours" rows={2} value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Example: sage and cream" />
+
+      <label className="lbl">Room size in feet <span className="optional-tag">Optional</span></label>
+      <div className="room-size-actions">
+        <label>Length (ft)<input type="number" min={0} value={dimL} onChange={(e) => setDimL(e.target.value)} placeholder="12" aria-label="Room length in feet" /></label>
+        <label>Width (ft)<input type="number" min={0} value={dimW} onChange={(e) => setDimW(e.target.value)} placeholder="10" aria-label="Room width in feet" /></label>
+        <label>Height (ft)<input type="number" min={0} value={dimH} onChange={(e) => setDimH(e.target.value)} placeholder="8" aria-label="Room height in feet" /></label>
+      </div>
+
+      <label className="small-room-check">
+        <input type="checkbox" checked={smallRoom} onChange={(e) => setSmallRoom(e.target.checked)} />
         <span>Small room or rental friendly: space-saving pieces, no permanent changes</span>
       </label>
 
-      {usage && (
-        <p role="status" style={{ marginTop: 20, fontWeight: 700 }}>
+      {usage ? (
+        <p role="status" className="usage-note">
           You have {usage.remaining} of {usage.limit} designs left on your {usage.plan} plan. {usage.resets}
           {usage.remaining === 0 ? <> <a href="/login">Sign in or create a free account</a> or <a href="/#plans">see Gold and Premium</a>.</> : null}
         </p>
+      ) : (
+        <p className="usage-note">First 5 designs free. Then 2 designs a week with a free account.</p>
       )}
-      <div style={{ marginTop: 22 }}>
-        <button className="cta" disabled={!photo || busy} onClick={generate}>
-          {busy ? "Designing…" : "Quick design for free"}
+      <div className="generate-area">
+        {!photo && !busy && <p className="generate-help" role="status">Add a photo first to start.</p>}
+        {photo && !busy && <p className="generate-help" role="status">Ready. Tap the button to create your design.</p>}
+        <button className="cta generate-button" disabled={!photo || busy} onClick={generate} aria-describedby="generate-help-text">
+          {busy ? "Designing…" : photo ? "Create my design free" : "Add a photo first"}
         </button>
+        <span id="generate-help-text" className="sr-only">{photo ? "Creates your design from your photo, style and budget." : "Add a photo first to start."}</span>
         {busy && <span className="timer"> {secs}s. Good designs take a few seconds.</span>}
       </div>
 
@@ -590,7 +622,7 @@ export default function Studio() {
                 {hotspots.map((h) => (
                   <button
                     key={h.n}
-                    aria-label={`Shop the ${h.piece}`}
+                    aria-label={`Shop number ${h.n}, the ${h.piece.toLowerCase()}`}
                     onClick={() => {
                       setPiece(h.piece);
                       setMatchStyle(resultStyle ?? style);
@@ -619,16 +651,24 @@ export default function Studio() {
                   </button>
                 ))}
               </div>
-              <figcaption>After: {resultStyle ?? style}{hotspots.length ? " · Tap a number on the picture to shop that item" : ""}</figcaption>
+              <figcaption>
+                After: {resultStyle ?? style}. Shop {shoppingPieces.length} pieces, numbers 1 to {shoppingPieces.length}.
+                {locatedCount === shoppingPieces.length
+                  ? " Every number is on the picture and in the list below."
+                  : ` ${locatedCount} of ${shoppingPieces.length} numbers are marked on the picture. Every piece keeps its number in the list below.`}
+              </figcaption>
             </figure>
           </div>
 
           {buyOpen && (
             <section className="panel" id="buypanel" style={{ marginTop: 26 }}>
-              <h2 style={{ marginTop: 0 }}>Buy the {piece.toLowerCase()}</h2>
+              <h2 style={{ marginTop: 0 }}>{numberForPiece(piece) > 0 ? `Number ${numberForPiece(piece)}: ` : ""}Buy the {piece.toLowerCase()}</h2>
+              <p style={{ color: "#7a6353", fontWeight: 700, marginTop: 0 }}>
+                The first product is the exact one your design was built around. Anything after it is a similar alternative, not the same product.
+              </p>
               {matchLoading && (
                 <p style={{ color: "#7a6353", fontWeight: 600 }}>
-                  Finding the closest real products you can buy.
+                  Finding the exact product first, then similar alternatives.
                 </p>
               )}
               {!matchLoading && matches.length > 0 && (
@@ -713,32 +753,37 @@ export default function Studio() {
           )}
 
           <section className="panel" id="shop" style={{ marginTop: 26 }}>
-            <h2 style={{ marginTop: 0 }}>Shop this look</h2>
+            <h2 style={{ marginTop: 0 }}>Shop {shoppingPieces.length} pieces, numbers 1 to {shoppingPieces.length}</h2>
             <p style={{ color: "#7a6353", fontWeight: 600 }}>
-              {hotspots.length
-                ? "Tap a number on the picture, or tap the same item in this list. Both open the same product first. If an item could not be marked with confidence, it has no number and waits for you in this list instead of risking a number on the wrong item."
-                : "Like a piece in your new room? Tap it below to see the real product first."}
-              {" "}The store page shows the final price. Buy it there if you like it.
-              Your budget for the whole room is ${budget.toLocaleString()} {country === "CA" ? "CAD" : "USD"}.
+              Tap a number on the picture, or tap the same number in this list. Both open the same exact product first.
+              {locatedCount < shoppingPieces.length
+                ? ` ${locatedCount} of ${shoppingPieces.length} numbers could be marked on the picture with confidence. The rest keep their number here. Tap the number to shop that piece. We never put a number on the wrong item.`
+                : " Every number below matches the same number on the picture."}
+              {" "}The store page shows the final price. Your budget for the whole room is ${budget.toLocaleString()} {country === "CA" ? "CAD" : "USD"}.
             </p>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, margin: "16px 0 20px" }}>
-              {(Object.keys(planPicks).length
-                ? ["Sofa", "Armchair", "Coffee table", "Side table", "Rug", "Floor lamp", "Wall art", "Curtains"].filter((pc) => planPicks[pc])
-                : PIECES
-              ).map((pc) => {
+            <ol className="shopping-number-list">
+              {shoppingPieces.map((pc) => {
                 const h = hotspots.find((spot) => spot.piece === pc);
+                const n = numberForPiece(pc);
                 return (
-                  <button
-                    key={pc}
-                    style={chipStyle(pc === piece)}
-                    onClick={() => { setPiece(pc); setMatchStyle(resultStyle ?? style); openBuyPanel(); loadMatches(pc, h); }}
-                  >
-                    {h ? `${h.n} · ${pc}` : pc}
-                  </button>
+                  <li key={pc}>
+                    <button
+                      type="button"
+                      className={pc === piece ? "shopping-number-item active" : "shopping-number-item"}
+                      aria-label={`Shop number ${n}, the ${pc.toLowerCase()}${h ? ", marked on the picture" : ", tap to shop"}`}
+                      onClick={() => { setPiece(pc); setMatchStyle(resultStyle ?? style); openBuyPanel(); loadMatches(pc, h); }}
+                    >
+                      <span className="shopping-number">{n}</span>
+                      <span className="shopping-piece">
+                        <strong>{pc}</strong>
+                        <small>{h ? "Marked on the picture. Tap to shop." : "Not marked on the picture. Tap to shop."}</small>
+                      </span>
+                    </button>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
 
             <p style={{ fontWeight: 800, fontSize: 18, margin: "22px 0 10px" }}>Or look for a used one and save:</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
@@ -750,8 +795,7 @@ export default function Studio() {
             </div>
 
             <p style={{ color: "#7a6353", fontWeight: 600, marginTop: 20 }}>
-              The first product in the panel above is the one your design was built
-              around. Similar options follow it, in the same category.
+              The first product is labelled The one in your design. Similar alternatives are labelled clearly and are never presented as the exact product.
             </p>
           </section>
         </>

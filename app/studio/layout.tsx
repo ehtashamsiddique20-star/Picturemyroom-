@@ -11,7 +11,7 @@ export const metadata = pageMetadata({
 export default function StudioLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <div className="wrap" style={{ paddingBottom: 0 }}>
+      <div className="wrap studio-breadcrumb-wrap">
         <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Design Studio", path: "/studio" }]} />
       </div>
       {children}
