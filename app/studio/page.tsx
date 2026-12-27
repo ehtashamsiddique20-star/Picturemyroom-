@@ -211,6 +211,11 @@ export default function Studio() {
   const [forcedPicks, setForcedPicks] = useState<Record<string, MatchProduct>>({});
   const [matchStyle, setMatchStyle] = useState(STYLES[0]);
   const [usage, setUsage] = useState<Usage | null>(null);
+  // The style of the design currently on screen, and the style being
+  // generated when the visitor switches style in place. Keeping these
+  // separate means a failed switch never relabels the design they see.
+  const [resultStyle, setResultStyle] = useState<string | null>(null);
+  const [pendingStyle, setPendingStyle] = useState<string | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -230,7 +235,7 @@ export default function Studio() {
     const f = e.target.files?.[0];
     if (!f) return;
     const url = await shrinkPhoto(f);
-    if (url) { setPhoto(url); setResult(null); setError(null); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); setPlanPicks({}); setForcedPicks({}); }
+    if (url) { setPhoto(url); setResult(null); setResultStyle(null); setError(null); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); setPlanPicks({}); setForcedPicks({}); }
   }
 
   // Load real products that look like the pictured piece. When the tap came
@@ -246,7 +251,7 @@ export default function Studio() {
     setMatchDone(false);
     let colour: string | null = null;
     if (hotspot && result) colour = await averageColour(result, hotspot);
-    const effectiveStyle = styleOverride ?? style;
+    const effectiveStyle = styleOverride ?? resultStyle ?? style;
     // The planned product always goes first, including when another style
     // is being browsed for alternatives. The number, the chip and the
     // product sheet must all point at the same product.
@@ -289,9 +294,21 @@ export default function Studio() {
   // visitor has forced for a piece (Redesign with this one) replaces the
   // plan pick for that piece. The picks travel with the render request so
   // the picture is drawn around products that can actually be bought.
-  async function runDesign(forced?: { piece: string; product: MatchProduct }) {
-    if (!photo) return;
-    setBusy(true); setError(null); setResult(null); setSecs(0); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false);
+  // One design run. styleOverride is how switching style after a design
+  // works: the same photo and every setting stay exactly as they are and
+  // only the style changes, in place. The current design stays on screen
+  // while the new one is made, and stays if the new one fails.
+  async function runDesign(opts?: {
+    styleOverride?: string;
+    forced?: { piece: string; product: MatchProduct };
+  }) {
+    if (!photo || busy) return;
+    const forced = opts?.forced;
+    const effectiveStyle = opts?.styleOverride ?? style;
+    const switching = Boolean(result);
+    setBusy(true); setError(null); setSecs(0);
+    setPendingStyle(effectiveStyle);
+    if (!switching) { setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); }
     const t0 = Date.now();
     timer.current = setInterval(() => setSecs(Math.floor((Date.now() - t0) / 1000)), 500);
     try {
@@ -303,10 +320,10 @@ export default function Studio() {
             `, so keep the furniture proportions realistic for that size. `
           : "";
       const prompt =
-        `Transform this ${roomType.toLowerCase()} into a ${style} ${roomType.toLowerCase()}. First remove ALL existing furniture, ` +
+        `Transform this ${roomType.toLowerCase()} into a ${effectiveStyle} ${roomType.toLowerCase()}. First remove ALL existing furniture, ` +
         `wall art, decor and clutter. Keep only the architecture unchanged: same walls, ` +
         `windows, doors, floor, ceiling and camera angle. Then furnish the empty room ` +
-        `with brand-new ${style} furniture and decor, styled completely in the ${style} ` +
+        `with brand-new ${effectiveStyle} furniture and decor, styled completely in the ${effectiveStyle} ` +
         `look, with a total furnishing cost around $${budget} ${currency}. ` +
         dims +
         (notes.trim() ? `About this room and what the owner wants: ${notes.trim()}. ` : "") +
@@ -324,7 +341,7 @@ export default function Studio() {
         const planRes = await fetch("/api/plan", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ style, country, budget }),
+          body: JSON.stringify({ style: effectiveStyle, country, budget }),
         });
         const planData = await planRes.json();
         if (Array.isArray(planData?.picks)) picks = planData.picks;
@@ -335,7 +352,8 @@ export default function Studio() {
         ...forcedPicks,
         ...(forced ? { [forced.piece]: forced.product } : {}),
       };
-      if (forced) setForcedPicks(mergedForced);
+      // Plan picks and forced picks are only committed on success, so a
+      // failed switch keeps the old design and its products together.
       const byPiece = new Map<string, PlanPick>();
       for (const p of picks) byPiece.set(p.piece, p);
       for (const [pc, prod] of Object.entries(mergedForced)) {
@@ -344,12 +362,11 @@ export default function Studio() {
       picks = Array.from(byPiece.values());
       const pickMap: Record<string, PlanPick> = {};
       for (const p of picks) pickMap[p.piece] = p;
-      setPlanPicks(pickMap);
 
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId() }),
+        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle }),
       });
       // Read as text first: some failures (e.g. photo too large) come back as
       // plain text, and parsing them as JSON is what produced the old
@@ -366,13 +383,19 @@ export default function Studio() {
       if (!data || !data.image)
         throw new Error("The design could not be made. Please try again.");
       setResult(data.image);
+      setResultStyle(effectiveStyle);
+      setStyle(effectiveStyle);
+      setMatchStyle(effectiveStyle);
+      setPlanPicks(pickMap);
+      if (forced) setForcedPicks(mergedForced);
+      setBuyOpen(false); setMatches([]); setMatchDone(false);
       const hs: Hotspot[] = Array.isArray(data.hotspots) ? data.hotspots : [];
       setHotspots(hs);
       if (hs.length) setPiece(hs[0].piece);
       if (forced) {
         // Show the forced product first for its piece in the buy panel.
         setPiece(forced.piece);
-        setMatchStyle(style);
+        setMatchStyle(effectiveStyle);
         openBuyPanel();
         loadMatches(forced.piece, undefined, forced.product.id);
       }
@@ -381,6 +404,7 @@ export default function Studio() {
     } finally {
       clearInterval(timer.current);
       setBusy(false);
+      setPendingStyle(null);
     }
   }
 
@@ -507,18 +531,69 @@ export default function Studio() {
       </div>
       {result && (
         <>
+          <section className="panel" style={{ marginTop: 26 }} aria-label="Try another style">
+            <h2 style={{ marginTop: 0 }}>Try another style, same photo</h2>
+            <p style={{ color: "#7a6353", fontWeight: 600 }}>
+              Tap a style and we redesign this same photo with your same budget and
+              settings. No need to upload again or choose everything again. Each new
+              style uses 1 design from your allowance.
+              {usage ? ` You have ${usage.remaining} of ${usage.limit} designs left.` : ""}
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+              {STYLES.map((s) => {
+                const isCurrent = (resultStyle ?? style) === s && !busy;
+                const isPending = busy && pendingStyle === s;
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={busy || isCurrent}
+                    aria-pressed={isCurrent}
+                    style={{
+                      ...chipStyle(isCurrent || isPending),
+                      minHeight: 52,
+                      opacity: busy && !isPending ? 0.55 : 1,
+                      cursor: busy || isCurrent ? "default" : "pointer",
+                    }}
+                    onClick={() => runDesign({ styleOverride: s })}
+                  >
+                    {isPending ? `Making ${s}…` : isCurrent ? `${s} (showing)` : s}
+                  </button>
+                );
+              })}
+            </div>
+            {busy && (
+              <p role="status" style={{ fontWeight: 700, marginTop: 14 }}>
+                Making your {pendingStyle} design from the same photo… {secs}s. Your
+                current design stays here until the new one is ready.
+              </p>
+            )}
+            {error && !busy && (
+              <div className="err" role="alert" style={{ marginTop: 14 }}>
+                {error} Your current design is still here. Tap a style above to try
+                again, or <a href="/login">sign in</a> or <a href="/#plans">see plans</a> for more designs.
+              </div>
+            )}
+          </section>
           <div className="row" style={{ marginTop: 26 }}>
             <figure><img src={photo!} alt="Your room before the AI redesign" style={{ width: "100%", borderRadius: 10 }} /><figcaption>Before</figcaption></figure>
             <figure>
               <div style={{ position: "relative" }}>
-                <img src={result} alt="Your room after the AI redesign, with numbered shoppable items" style={{ width: "100%", borderRadius: 10, display: "block" }} />
+                <img src={result} alt="Your room after the AI redesign, with numbered shoppable items" style={{ width: "100%", borderRadius: 10, display: "block", opacity: busy ? 0.55 : 1 }} />
+                {busy && (
+                  <div role="status" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 3 }}>
+                    <span style={{ background: "#3b2314", color: "#ffffff", fontWeight: 800, padding: "14px 22px", borderRadius: 999 }}>
+                      Making {pendingStyle}… {secs}s
+                    </span>
+                  </div>
+                )}
                 {hotspots.map((h) => (
                   <button
                     key={h.n}
                     aria-label={`Shop the ${h.piece}`}
                     onClick={() => {
                       setPiece(h.piece);
-                      setMatchStyle(style);
+                      setMatchStyle(resultStyle ?? style);
                       openBuyPanel();
                       loadMatches(h.piece, h);
                     }}
@@ -544,7 +619,7 @@ export default function Studio() {
                   </button>
                 ))}
               </div>
-              <figcaption>After: {style}{hotspots.length ? " · Tap a number on the picture to shop that item" : ""}</figcaption>
+              <figcaption>After: {resultStyle ?? style}{hotspots.length ? " · Tap a number on the picture to shop that item" : ""}</figcaption>
             </figure>
           </div>
 
@@ -597,7 +672,7 @@ export default function Studio() {
                           <button
                             type="button"
                             style={{ ...usedBtn, cursor: "pointer" }}
-                            onClick={() => runDesign({ piece: m.piece || piece, product: m })}
+                            onClick={() => runDesign({ forced: { piece: m.piece || piece, product: m } })}
                           >
                             Redesign with this one
                           </button>
@@ -657,7 +732,7 @@ export default function Studio() {
                   <button
                     key={pc}
                     style={chipStyle(pc === piece)}
-                    onClick={() => { setPiece(pc); setMatchStyle(style); openBuyPanel(); loadMatches(pc, h); }}
+                    onClick={() => { setPiece(pc); setMatchStyle(resultStyle ?? style); openBuyPanel(); loadMatches(pc, h); }}
                   >
                     {h ? `${h.n} · ${pc}` : pc}
                   </button>
