@@ -1,15 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
-import { Cormorant_Garamond, Manrope } from "next/font/google";
 import "./globals.css";
 import Header from "./Header";
 import MobileCta from "./MobileCta";
 import JsonLd from "./JsonLd";
 import { SITE_URL, SITE_NAME } from "./seo";
 import { SEARCH_INDEXING_ENABLED } from "./search-indexing";
-
-const cormorant = Cormorant_Garamond({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-cormorant", display: "swap" });
-const manrope = Manrope({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800"], variable: "--font-manrope", display: "swap" });
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -99,8 +95,14 @@ const siteJsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-CA" className={`${cormorant.variable} ${manrope.variable}`}>
+    <html lang="en-CA">
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+          rel="stylesheet"
+        />
         <link rel="preconnect" href="https://images.unsplash.com" />
         <link rel="dns-prefetch" href="https://images.unsplash.com" />
       </head>
