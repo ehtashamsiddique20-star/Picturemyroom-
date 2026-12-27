@@ -11,6 +11,7 @@ import {
   type PlanPickInput,
 } from "../../shop-logic";
 import { finishDesign, reserveDesign } from "../../guardrails";
+import { styleDefinition, stylePrompt } from "../../style-definitions";
 
 // Allow up to 60s: the render poll below caps at ~55s.
 export const maxDuration = 60;
@@ -124,7 +125,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "That request could not be read. Please try again." }, { status: 400 });
   }
-  const { prompt, imageUrl, picks, deviceId } = body ?? {};
+  const { prompt, imageUrl, picks, deviceId, style } = body ?? {};
   const key = process.env.FAL_KEY;
   if (!key) return NextResponse.json({ error: "The design service is not configured yet." }, { status: 500 });
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000)
@@ -157,6 +158,13 @@ export async function POST(req: NextRequest) {
         }))
     : [];
   let fullPrompt = prompt;
+  // Strong style identity, added on the server so every client gets it.
+  // Naming the style alone produced near identical rooms across styles.
+  // The identity block spells out palette, materials, shapes, textiles,
+  // lighting and decor, and bans the traits of other styles.
+  if (typeof style === "string" && styleDefinition(style)) {
+    fullPrompt = `${fullPrompt} ${stylePrompt(style)}`;
+  }
   if (validPicks.length) {
     const lines = validPicks.map((p) => renderGuidance(p));
     fullPrompt =
