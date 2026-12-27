@@ -103,8 +103,9 @@ assert.ok(studio.includes("Marking the numbers on your picture"), "marking state
 assert.ok(!studio.includes("remove ALL existing furniture"), "no rebuild language");
 assert.ok(!studio.includes("magazine photo"), "no magazine language");
 const render = readFileSync(new URL("../app/api/render/route.ts", import.meta.url), "utf8");
-assert.ok(render.includes("enhance_prompt: false"));
-assert.ok(render.includes("aspect_ratio: aspectRatioFor"));
+const renderMulti = readFileSync(new URL("../app/render-multi.ts", import.meta.url), "utf8");
+assert.ok(renderMulti.includes("enhance_prompt: false"), "prompt enhancement off in both payloads");
+assert.ok(render.includes("aspectRatioFor(Number(photoWidth)"), "photo shape sent to render");
 assert.ok(render.split("roomPreservationPrompt()").length >= 3, "lock first and last");
 
 console.log("hotspots tests passed");
