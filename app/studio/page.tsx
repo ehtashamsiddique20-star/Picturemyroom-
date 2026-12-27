@@ -596,8 +596,9 @@ export default function Studio() {
       </div>
 
       {error && (
-        <div className="err">
-          {error} <a href="/login">Sign in</a> or <a href="/#plans">see plans</a>.
+        <div className="err" role="alert">
+          {error}
+          {!usage?.signedIn ? <> <a href="/login">Sign in</a> or <a href="/#plans">see plans</a>.</> : null}
         </div>
       )}
 
@@ -644,8 +645,8 @@ export default function Studio() {
             )}
             {error && !busy && (
               <div className="err" role="alert" style={{ marginTop: 14 }}>
-                {error} Your current design is still here. Tap a style above to try
-                again, or <a href="/login">sign in</a> or <a href="/#plans">see plans</a> for more designs.
+                {error} Your current design is still here. Tap a style above to try again.
+                {!usage?.signedIn ? <> Or <a href="/login">sign in</a> or <a href="/#plans">see plans</a> for more designs.</> : null}
               </div>
             )}
           </section>
