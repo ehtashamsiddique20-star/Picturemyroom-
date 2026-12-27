@@ -177,7 +177,7 @@ export default function Home() {
               <span className="hotspot" style={{ left: "27%", top: "80%" }}>3</span>
             </div>
             <div className="flow-items">
-              <div className="flow-item"><span className="flow-num">1</span><div><strong>Sofa</strong><span>Closest match first · Wayfair</span></div><b>$499</b></div>
+              <div className="flow-item"><span className="flow-num">1</span><div><strong>Sofa</strong><span>The one in your design · Wayfair</span></div><b>$499</b></div>
               <div className="flow-item"><span className="flow-num">2</span><div><strong>Floor lamp</strong><span>Similar alternative · Lowe&rsquo;s</span></div><b>$89</b></div>
               <div className="flow-item"><span className="flow-num">3</span><div><strong>Rug</strong><span>Similar alternative · Walmart</span></div><b>$129</b></div>
               <div className="budget-meter" aria-hidden="true"><i style={{ width: "72%" }} /></div>

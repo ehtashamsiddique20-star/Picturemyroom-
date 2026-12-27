@@ -255,3 +255,81 @@ figcaption { font-size: 13.5px; font-weight: 750; color: var(--muted); margin-to
 .plan-badge { background: var(--clay-dark); }
 .hotspot { background: var(--clay-dark); }
 .cta { background: linear-gradient(150deg, var(--clay), var(--clay-dark) 60%, #7d420b); }
+
+/* Studio clarity pass, Tash mobile testing 2026-12-27. Photo action
+   visible first, compact intro, clear steps, no cramped wrapping. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.nav-links a { white-space: nowrap; }
+.studio-breadcrumb-wrap { padding-top: 14px; padding-bottom: 0; }
+.studio-breadcrumb-wrap .breadcrumbs { margin-bottom: 8px; }
+.studio-wrap { padding-top: 10px; }
+.studio-hero-compact { padding: 24px 28px; margin-bottom: 16px; border-radius: 28px; }
+.studio-hero-compact h1 { font-size: clamp(34px, 5vw, 48px); margin-bottom: 6px; }
+.studio-hero-compact p { font-size: 16px; line-height: 1.5; }
+.studio-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; padding: 0; }
+.studio-steps li { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,250,245,.14); border: 1px solid rgba(255,250,245,.28); border-radius: 999px; padding: 8px 14px 8px 8px; font-weight: 750; font-size: 14.5px; }
+.studio-steps span, .studio-step-title span { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--clay); color: #fff; font-family: var(--sans); font-size: 15px; font-weight: 900; flex: none; }
+.studio-panel { padding-top: 22px; }
+.studio-step-title { display: flex; align-items: center; gap: 11px; font-size: 30px; margin: 30px 0 14px; }
+.studio-step-title:first-child { margin-top: 0; }
+.studio-step-title small { font-family: var(--sans); font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--clay-dark); background: var(--beige-soft); border-radius: 999px; padding: 6px 10px; }
+.studio-drop { padding: 20px; }
+.photo-required { color: var(--brown); font-weight: 850; font-size: 19px; margin: 4px 0 0; }
+.photo-tips { font-weight: 750; color: var(--brown-soft); margin: 16px 0 4px; }
+.photo-privacy { color: var(--muted); font-weight: 650; margin: 0; }
+.country-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 6px; }
+.country-actions button, .budget-actions button { white-space: nowrap; min-height: 54px; }
+.budget-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 4px; }
+.budget-input { display: flex; align-items: center; gap: 10px; }
+.budget-input span { font-size: 20px; font-weight: 900; color: var(--brown); }
+.budget-input strong { color: var(--brown); white-space: nowrap; }
+.optional-note { color: var(--muted); font-weight: 700; margin: 0 0 4px; }
+.optional-tag { color: var(--muted); font-size: 13px; font-weight: 750; }
+textarea { width: 100%; padding: 15px 16px; border: 1.5px solid rgba(59,35,20,.22); border-radius: 16px; font-size: 16px; line-height: 1.5; background: #fff; color: var(--ink); outline: none; font-family: var(--sans); resize: vertical; }
+textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 4px rgba(181,101,29,.16); }
+.room-size-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.room-size-actions label { font-weight: 750; color: var(--brown-soft); font-size: 14.5px; }
+.room-size-actions input { margin-top: 7px; }
+.small-room-check { display: flex; gap: 12px; align-items: center; margin-top: 18px; font-weight: 700; cursor: pointer; min-height: 56px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.small-room-check input { width: 26px; height: 26px; flex: none; accent-color: var(--clay-dark); }
+.usage-note { margin-top: 20px; font-weight: 750; line-height: 1.55; }
+.generate-area { margin-top: 18px; }
+.generate-help { font-weight: 850; color: var(--clay-dark); margin: 0 0 10px; }
+.generate-button { min-width: min(100%, 340px); }
+.shopping-number-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 18px 0 20px; padding: 0; }
+.shopping-number-item { width: 100%; min-height: 72px; display: flex; align-items: center; gap: 13px; text-align: left; background: #fff; border: 2px solid rgba(59,35,20,.18); border-radius: 18px; padding: 12px 14px; cursor: pointer; font-family: var(--sans); color: var(--brown); }
+.shopping-number-item.active { border-color: var(--clay-dark); background: var(--beige-soft); }
+.shopping-number { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(150deg, #c8742a, #96500f); color: #fff; font-weight: 900; font-size: 18px; flex: none; border: 2px solid #fff; box-shadow: 0 4px 14px rgba(59,35,20,.28); }
+.shopping-piece strong { display: block; font-size: 17px; }
+.shopping-piece small { display: block; color: var(--muted); font-weight: 700; margin-top: 3px; line-height: 1.35; }
+@media (max-width: 640px) {
+  .nav { padding: 10px 12px; gap: 8px; }
+  .brand { gap: 8px; min-width: 0; }
+  .brand-name { font-size: 20px; }
+  .brand-mark { width: 30px; height: 30px; }
+  .nav-links { gap: 2px; flex: none; }
+  .nav-links a { padding: 8px 8px; font-size: 14px; min-height: 42px; }
+  .nav-links a.nav-cta { padding: 9px 13px; }
+  .studio-wrap { padding: 8px 14px 48px; }
+  .studio-breadcrumb-wrap { padding: 12px 14px 0; }
+  .studio-hero-compact { padding: 20px; border-radius: 24px; }
+  .studio-hero-compact h1 { font-size: 36px; }
+  .studio-steps { gap: 8px; }
+  .studio-steps li { font-size: 13.5px; padding-right: 11px; }
+  .studio-panel { padding: 20px 16px; border-radius: 24px; }
+  .studio-step-title { font-size: 27px; margin-top: 26px; }
+  .studio-drop { padding: 18px 14px; }
+  .upload-actions { display: grid; grid-template-columns: 1fr; }
+  .upload-actions .cta { width: 100%; min-height: 58px; font-size: 17px; }
+  .country-actions button { padding: 12px 8px; font-size: 15px; }
+  .budget-actions { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .budget-actions button { padding: 12px 4px; font-size: 15px; }
+  .generate-button { width: 100%; min-height: 60px; font-size: 17px; }
+  .timer { margin: 12px 0 0; }
+}
+@media (max-width: 400px) {
+  .brand-name { font-size: 18px; }
+  .nav-links a { font-size: 13.5px; padding-left: 7px; padding-right: 7px; }
+  .nav-links a.nav-cta { padding-left: 11px; padding-right: 11px; }
+  .country-actions button { font-size: 14px; }
+}
