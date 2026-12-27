@@ -1,0 +1,171 @@
+// Multi reference rendering tests. Mocked fal responses, no network, no spend.
+// Tash, 2026-12-27: dots and room were fine, but the pictured furniture
+// was far from the product the link opens.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  MAX_PRODUCT_REFERENCES,
+  buildMultiPayload,
+  buildSinglePayload,
+  productImageUrl,
+  referencePrompt,
+  selectProductReferences,
+  submitRender,
+} from "../app/render-multi.ts";
+
+const picks = [
+  { piece: "Curtains", productId: "111", name: "Linen Curtains", look: "cream linen curtains", colour: "cream" },
+  { piece: "Sofa", productId: "222", name: "Green Curved Sofa", look: "green curved fabric sofa", colour: "green" },
+  { piece: "Wall art", productId: "333", name: "Red Art", look: "red framed art", colour: "red" },
+  { piece: "Armchair", productId: "444", name: "Boucle Chair", look: "white boucle armchair", colour: "white" },
+  { piece: "Rug", productId: "555", name: "Beige Rug", look: "beige woven rug", colour: "beige" },
+  { piece: "Coffee table", productId: "666", name: "Oak Table", look: "oak coffee table", colour: "brown" },
+  { piece: "Floor lamp", productId: "777", name: "Rust Lamp", look: "rust floor lamp", colour: "rust" },
+  { piece: "Side table", productId: "888", name: "Gold Table", look: "gold side table", colour: "gold" },
+];
+
+// Hero priority and cap: sofa, armchair, rug, coffee table, side table.
+// Floor lamp, curtains and wall art keep text traits only in a living room.
+const refs = selectProductReferences(picks);
+assert.equal(refs.length, MAX_PRODUCT_REFERENCES);
+assert.deepEqual(
+  refs.map((r) => r.pick.piece),
+  ["Sofa", "Armchair", "Rug", "Coffee table", "Side table"]
+);
+assert.equal(refs[0].imageUrl, "https://picturemyroom.com/products/222.jpg");
+
+// Bedroom shape: no sofa planned, armchair leads, curtains take a slot.
+const bedroomRefs = selectProductReferences(
+  picks.filter((p) => ["Armchair", "Rug", "Side table", "Floor lamp", "Curtains", "Wall art"].includes(p.piece))
+);
+assert.deepEqual(
+  bedroomRefs.map((r) => r.pick.piece),
+  ["Armchair", "Rug", "Side table", "Floor lamp", "Curtains"]
+);
+
+// Forged or missing ids never become reference images.
+assert.equal(productImageUrl("../../etc/passwd"), null);
+assert.equal(productImageUrl("https://evil.example/x.jpg"), null);
+assert.equal(productImageUrl(undefined), null);
+assert.equal(selectProductReferences([{ piece: "Sofa", productId: "12a" }]).length, 0);
+
+// Prompt mapping: Image 1 room, then products in reference order.
+const prompt = referencePrompt(refs);
+assert.ok(prompt.includes("Image 1 is the room photo"));
+assert.ok(prompt.includes("Image 2 is the exact sofa"));
+assert.ok(prompt.includes("green curved fabric sofa"));
+assert.ok(prompt.includes("Image 3 is the exact armchair"));
+assert.ok(prompt.includes("Image 6 is the exact side table"));
+assert.ok(!prompt.includes("Image 7"), "cap keeps mapping at six images");
+assert.ok(prompt.includes("same walls, windows, doors, ceiling, camera angle"));
+assert.equal(referencePrompt([]), "");
+
+// Payloads: multi carries image_urls room first, single keeps image_url.
+const multi = buildMultiPayload(
+  { prompt: "p", imageUrl: "data:image/jpeg;base64,ROOM", aspectRatio: "4:3" },
+  refs
+);
+assert.equal(multi.image_urls[0], "data:image/jpeg;base64,ROOM");
+assert.equal(multi.image_urls.length, 6);
+assert.equal(multi.image_urls[1], "https://picturemyroom.com/products/222.jpg");
+assert.equal(multi.num_images, 1);
+assert.ok(!("image_url" in multi));
+const single = buildSinglePayload({ prompt: "p", imageUrl: "data:image/jpeg;base64,ROOM", aspectRatio: "4:3" });
+assert.equal(single.image_url, "data:image/jpeg;base64,ROOM");
+assert.ok(!("image_urls" in single));
+
+// Mocked fal queue.
+function mockFal(script) {
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push({ url, body: init?.body ? JSON.parse(init.body) : null });
+    const step = script.shift();
+    assert.ok(step, `unexpected fetch to ${url}`);
+    return {
+      ok: step.ok !== false,
+      status: step.status || 200,
+      json: async () => step.json || {},
+    };
+  };
+  return { fetchFn, calls };
+}
+const noSleep = async () => {};
+const baseOpts = {
+  headers: { Authorization: "Key test", "Content-Type": "application/json" },
+  multiPrompt: "multi prompt",
+  singlePrompt: "single prompt",
+  imageUrl: "data:image/jpeg;base64,ROOM",
+  aspectRatio: "4:3",
+  refs,
+  deadlineMs: Date.now() + 60000,
+  sleep: noSleep,
+};
+
+// Multi success: one submit, poll, result, mode multi.
+{
+  const { fetchFn, calls } = mockFal([
+    { json: { status_url: "https://queue.fal.run/status/1", response_url: "https://queue.fal.run/result/1" } },
+    { json: { status: "COMPLETED" } },
+    { json: { images: [{ url: "https://fal.media/design.jpg", width: 1024, height: 768 }] } },
+  ]);
+  const out = await submitRender({ ...baseOpts, fetchFn });
+  assert.equal(out.mode, "multi");
+  assert.equal(out.fallback, false);
+  assert.equal(out.referenceCount, 5);
+  assert.equal(out.imageUrl, "https://fal.media/design.jpg");
+  assert.ok(calls[0].url.endsWith("/fal-ai/flux-pro/kontext/multi"));
+  assert.equal(calls[0].body.image_urls.length, 6);
+  assert.equal(calls[0].body.prompt, "multi prompt");
+}
+
+// Immediate multi rejection falls back to single exactly once.
+{
+  const { fetchFn, calls } = mockFal([
+    { ok: false, status: 422, json: { detail: "validation error" } },
+    { json: { status_url: "https://queue.fal.run/status/2", response_url: "https://queue.fal.run/result/2" } },
+    { json: { status: "COMPLETED" } },
+    { json: { images: [{ url: "https://fal.media/fallback.jpg", width: 800, height: 600 }] } },
+  ]);
+  const out = await submitRender({ ...baseOpts, fetchFn });
+  assert.equal(out.mode, "single");
+  assert.equal(out.fallback, true);
+  assert.equal(out.referenceCount, 0);
+  assert.ok(calls[1].url.endsWith("/fal-ai/flux-pro/kontext"));
+  assert.equal(calls[1].body.image_url, "data:image/jpeg;base64,ROOM");
+  assert.equal(calls[1].body.prompt, "single prompt");
+  assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 2);
+}
+
+// Multi accepted then FAILED: no second paid render.
+{
+  const { fetchFn, calls } = mockFal([
+    { json: { status_url: "https://queue.fal.run/status/3", response_url: "https://queue.fal.run/result/3" } },
+    { json: { status: "FAILED" } },
+  ]);
+  await assert.rejects(() => submitRender({ ...baseOpts, fetchFn }), /could not be made/);
+  assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 1);
+}
+
+// No references: straight to single, never multi.
+{
+  const { fetchFn, calls } = mockFal([
+    { json: { status_url: "https://queue.fal.run/status/4", response_url: "https://queue.fal.run/result/4" } },
+    { json: { status: "COMPLETED" } },
+    { json: { images: [{ url: "https://fal.media/plain.jpg", width: 640, height: 480 }] } },
+  ]);
+  const out = await submitRender({ ...baseOpts, refs: [], fetchFn });
+  assert.equal(out.mode, "single");
+  assert.ok(calls[0].url.endsWith("/fal-ai/flux-pro/kontext"));
+}
+
+// Route wiring: one reservation, available catalogue check before refs,
+// reference prompt in multi prompt, single prompt unchanged.
+const route = readFileSync(new URL("../app/api/render/route.ts", import.meta.url), "utf8");
+assert.equal(route.split("reserveDesign(").length - 1, 1, "design reserved exactly once");
+assert.ok(route.includes("p.available !== false"), "unavailable products excluded before references");
+assert.ok(route.includes("selectProductReferences(validPicks)"));
+assert.ok(route.includes("referencePrompt(refs)"));
+assert.ok(route.includes("singlePrompt: fullPrompt"));
+assert.ok(route.includes("roomPreservationPrompt()"), "room preservation kept");
+
+console.log("multi-reference tests passed");
