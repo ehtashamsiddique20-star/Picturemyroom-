@@ -516,3 +516,23 @@ export function choosePlanPicks<T extends StyleScorableProduct>(
   });
   return holder.best ? holder.best.picks : picks;
 }
+
+// Room geometry lock. Tash found the AI returning a different room.
+// This block goes first and last in the render prompt. Finishes may
+// change, geometry may not.
+export function roomPreservationPrompt(): string {
+  return (
+    "Edit this exact photo of this exact room. This is the same room, not a new room and not a similar room. " +
+    "Keep the identical camera position, camera angle, perspective, framing and room dimensions. " +
+    "Keep every wall in the same place with the same length and height. Keep the ceiling, floor outline, " +
+    "skirting, beams and any fixed features exactly where they are. " +
+    "Keep every window and door in the exact same position, size, shape and count, with the same frames and the same view outside. " +
+    "Do not move, resize, add or remove any window or door. Do not add rooms, openings, stairs or extra walls. " +
+    "Do not change the room shape, widen it, lengthen it or raise the ceiling. " +
+    "Keep the same direction of natural light and the same shadows from the existing windows. " +
+    "Only these things may change: the movable furniture, decor, cushions and textiles, " +
+    "the wall colour and finish on the existing walls, the floor finish on the existing floor, " +
+    "and the curtains hanging on the existing windows. " +
+    "A viewer must recognise this as their own room from the same viewpoint, newly furnished."
+  );
+}

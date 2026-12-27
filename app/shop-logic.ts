@@ -185,21 +185,27 @@ type Rule = {
 };
 
 const RULES: Record<string, Rule> = {
-  Sofa: { minArea: 3, maxArea: 60, minW: 15, maxW: 98, minH: 8, maxH: 75, minAspect: 0.9, maxAspect: 7, centreY: [20, 94] },
-  Armchair: { minArea: 1.2, maxArea: 40, minW: 8, maxW: 65, minH: 10, maxH: 80, minAspect: 0.35, maxAspect: 2.6, centreY: [20, 95] },
-  "Coffee table": { minArea: 0.6, maxArea: 35, minW: 9, maxW: 75, minH: 4, maxH: 50, minAspect: 0.8, maxAspect: 8, centreY: [35, 98] },
-  "Side table": { minArea: 0.25, maxArea: 22, minW: 4, maxW: 45, minH: 6, maxH: 60, minAspect: 0.25, maxAspect: 2.8, centreY: [30, 97] },
-  Rug: { minArea: 2.5, maxArea: 70, minW: 20, maxW: 100, minH: 5, maxH: 60, minAspect: 1.0, maxAspect: 14, centreY: [48, 99] },
-  "Floor lamp": { minArea: 0.25, maxArea: 26, minW: 2.5, maxW: 40, minH: 15, maxH: 98, minAspect: 0.06, maxAspect: 1.1, centreY: [12, 90] },
-  "Wall art": { minArea: 0.4, maxArea: 40, minW: 6, maxW: 75, minH: 6, maxH: 65, minAspect: 0.3, maxAspect: 3.6, centreY: [4, 68] },
-  Curtains: { minArea: 1, maxArea: 50, minW: 5, maxW: 75, minH: 20, maxH: 100, minAspect: 0.1, maxAspect: 2.6, centreY: [8, 80] },
+  Sofa: { minArea: 1.5, maxArea: 70, minW: 10, maxW: 100, minH: 5, maxH: 85, minAspect: 0.6, maxAspect: 9, centreY: [12, 97] },
+  Armchair: { minArea: 0.6, maxArea: 45, minW: 5, maxW: 70, minH: 6, maxH: 90, minAspect: 0.25, maxAspect: 3.2, centreY: [12, 97] },
+  "Coffee table": { minArea: 0.3, maxArea: 40, minW: 6, maxW: 85, minH: 2.5, maxH: 60, minAspect: 0.5, maxAspect: 10, centreY: [25, 99] },
+  "Side table": { minArea: 0.12, maxArea: 28, minW: 2.5, maxW: 55, minH: 3.5, maxH: 70, minAspect: 0.18, maxAspect: 3.5, centreY: [20, 98] },
+  Rug: { minArea: 1.2, maxArea: 80, minW: 12, maxW: 100, minH: 3, maxH: 70, minAspect: 0.7, maxAspect: 16, centreY: [38, 99] },
+  "Floor lamp": { minArea: 0.1, maxArea: 32, minW: 1.5, maxW: 50, minH: 9, maxH: 100, minAspect: 0.04, maxAspect: 1.6, centreY: [8, 95] },
+  "Wall art": { minArea: 0.2, maxArea: 50, minW: 4, maxW: 85, minH: 4, maxH: 75, minAspect: 0.2, maxAspect: 4.5, centreY: [3, 78] },
+  Curtains: { minArea: 0.5, maxArea: 60, minW: 3, maxW: 85, minH: 12, maxH: 100, minAspect: 0.06, maxAspect: 3.2, centreY: [5, 88] },
 };
 
 export function scoreBox(piece: string, box: DetectionBox): number {
   const rule = RULES[piece];
-  const { bx, by, bw, bh } = box;
-  if (![bx, by, bw, bh].every((v) => Number.isFinite(v))) return 0;
-  if (bw <= 0 || bh <= 0 || bx < -2 || by < -2 || bx + bw > 102 || by + bh > 102) return 0;
+  if (![box.bx, box.by, box.bw, box.bh].every((v) => Number.isFinite(v))) return 0;
+  if (box.bw <= 0 || box.bh <= 0) return 0;
+  // Clamp boxes that spill slightly past an edge instead of rejecting a
+  // correctly found piece that touches the picture border.
+  const bx = Math.max(0, Math.min(99, box.bx));
+  const by = Math.max(0, Math.min(99, box.by));
+  const bw = Math.min(box.bw, 100 - bx);
+  const bh = Math.min(box.bh, 100 - by);
+  if (bw <= 0 || bh <= 0) return 0;
   if (!rule) return 1;
   const area = (bw * bh) / 100;
   const aspect = bw / bh;
@@ -280,7 +286,7 @@ export function selectHotspots(
         candidate.bx + candidate.bw / 2 - (k.bx + k.bw / 2),
         candidate.by + candidate.bh / 2 - (k.by + k.bh / 2)
       );
-      const sameObject = centreGap < 5 || overlapRatio(candidate, k) > 0.72;
+      const sameObject = centreGap < 4 || overlapRatio(candidate, k) > 0.85;
       const confusable = CONFUSABLE.some(
         ([a, b]) =>
           (a === candidate.piece && b === k.piece) || (b === candidate.piece && a === k.piece)
@@ -288,7 +294,7 @@ export function selectHotspots(
       // A rug under a coffee table and art above a sofa overlap on screen
       // while being different objects, so overlap alone only rejects
       // confusable pairs or near identical centres.
-      return centreGap < 4 || (sameObject && confusable);
+      return centreGap < 3 || (sameObject && confusable);
     });
     if (!conflict) kept.push(candidate);
   }
@@ -418,4 +424,136 @@ export function rankMatches(
               : "Similar alternative",
     })),
   };
+}
+
+// Florence response parsing. The fal endpoint has returned boxes in more
+// than one coordinate space over time: original image pixels, the
+// downscaled annotated image pixels, a 0 to 1000 grid, and normalised
+// 0 to 1 values. Assuming one space silently shrank every box, the
+// plausibility rules then rejected real pieces, and no numbers showed
+// on the picture. This parser tries every plausible space and keeps the
+// one whose boxes best fit the piece being looked for.
+export type LabelledBox = DetectionBox & { label: string };
+
+function rawBoxes(payload: any): { raw: any[]; annW: number; annH: number } {
+  const annW = Number(payload?.image?.width) || 0;
+  const annH = Number(payload?.image?.height) || 0;
+  const candidates = [
+    payload?.results?.bboxes,
+    payload?.results?.boxes,
+    payload?.bboxes,
+    payload?.boxes,
+    payload?.detections,
+    Array.isArray(payload?.results) ? payload.results : null,
+  ];
+  for (const c of candidates) if (Array.isArray(c) && c.length) return { raw: c, annW, annH };
+  return { raw: [], annW, annH };
+}
+
+function rawToXYWH(b: any): { x: number; y: number; w: number; h: number; label: string } | null {
+  const label = String(b?.label || b?.name || b?.class || "");
+  const arr = Array.isArray(b) ? b : Array.isArray(b?.bbox) ? b.bbox : Array.isArray(b?.box) ? b.box : null;
+  if (arr && arr.length >= 4) {
+    const [x1, y1, x2, y2] = arr.map(Number);
+    if ([x1, y1, x2, y2].every(Number.isFinite))
+      return { x: x1, y: y1, w: x2 - x1, h: y2 - y1, label };
+    return null;
+  }
+  const x = Number(b?.x ?? b?.x_min ?? b?.xmin ?? b?.left);
+  const y = Number(b?.y ?? b?.y_min ?? b?.ymin ?? b?.top);
+  let w = Number(b?.w ?? b?.width);
+  let h = Number(b?.h ?? b?.height);
+  const x2 = Number(b?.x_max ?? b?.xmax ?? b?.right);
+  const y2 = Number(b?.y_max ?? b?.ymax ?? b?.bottom);
+  if (!Number.isFinite(w) && Number.isFinite(x2)) w = x2 - x;
+  if (!Number.isFinite(h) && Number.isFinite(y2)) h = y2 - y;
+  if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
+  return { x, y, w, h, label };
+}
+
+export function parseFlorenceBoxes(
+  payload: any,
+  piece: string,
+  imgW: number,
+  imgH: number
+): LabelledBox[] {
+  const { raw, annW, annH } = rawBoxes(payload);
+  const items = raw.map(rawToXYWH).filter((v): v is NonNullable<typeof v> => v !== null);
+  if (!items.length) return [];
+  const maxCoord = Math.max(...items.map((i) => Math.max(i.x + i.w, i.y + i.h)));
+  const spaces: { w: number; h: number }[] = [];
+  if (maxCoord <= 1.01) spaces.push({ w: 1, h: 1 });
+  // The returned annotated image dimensions describe the canvas fal
+  // drew the boxes on, so that space is tried before render pixels.
+  if (annW > 0 && annH > 0) spaces.push({ w: annW, h: annH });
+  if (imgW > 0 && imgH > 0 && (imgW !== annW || imgH !== annH)) spaces.push({ w: imgW, h: imgH });
+  spaces.push({ w: 1000, h: 1000 });
+  if (maxCoord <= 100.5) spaces.push({ w: 100, h: 100 });
+  const pct = (v: number) => Math.round(v * 10) / 10;
+  let best: { boxes: LabelledBox[]; quality: number } | null = null;
+  for (const space of spaces) {
+    const boxes: LabelledBox[] = items.map((i) => ({
+      bx: pct((i.x / space.w) * 100),
+      by: pct((i.y / space.h) * 100),
+      bw: pct((i.w / space.w) * 100),
+      bh: pct((i.h / space.h) * 100),
+      label: i.label,
+    }));
+    const inside = boxes.filter(
+      (b) => b.bx >= -2 && b.by >= -2 && b.bx + b.bw <= 102 && b.by + b.bh <= 102
+    ).length;
+    const plausible = piece
+      ? Math.max(0, ...boxes.map((b) => scoreBox(piece, b)))
+      : boxes.length;
+    const quality = plausible * 10 + inside;
+    if (!best || quality > best.quality + 1) best = { boxes, quality };
+  }
+  return best ? best.boxes : [];
+}
+
+const LABEL_SYNONYMS: Record<string, string[]> = {
+  Sofa: ["sofa", "couch", "sectional", "loveseat"],
+  Armchair: ["armchair", "accent chair", "lounge chair", "chair"],
+  "Coffee table": ["coffee table", "center table", "centre table"],
+  "Side table": ["side table", "end table", "bedside table", "accent table"],
+  Rug: ["rug", "carpet"],
+  "Floor lamp": ["floor lamp", "standing lamp", "lamp"],
+  "Wall art": ["wall art", "artwork", "framed picture", "picture", "painting", "canvas"],
+  Curtains: ["curtain", "drape", "window treatment"],
+};
+
+// Broad detection fallback: one call asking for all furniture returns
+// labelled boxes. Assign each box to the planned piece its label names,
+// keeping the most plausible box per piece. Unlabelled boxes are only
+// used when exactly one planned piece is still missing.
+export function assignBroadBoxes(
+  boxes: LabelledBox[],
+  picks: PlanPickInput[]
+): DetectionCandidate[] {
+  const out: DetectionCandidate[] = [];
+  for (const pick of picks) {
+    const words = LABEL_SYNONYMS[pick.piece] || [pick.piece.toLowerCase()];
+    const labelled = boxes.filter((b) => {
+      const label = b.label.toLowerCase();
+      return label && words.some((w) => label.includes(w));
+    });
+    const pool = labelled.length ? labelled : picks.length === 1 ? boxes : [];
+    const best = bestBox(pick.piece, pool);
+    if (best) out.push({ ...best, productId: pick.productId });
+  }
+  return out;
+}
+
+// Nearest fal kontext aspect ratio for the uploaded photo, so the output
+// keeps the photo shape instead of being reframed square.
+export function aspectRatioFor(width: number, height: number): string | undefined {
+  if (!width || !height || width <= 0 || height <= 0) return undefined;
+  const options: [string, number][] = [
+    ["21:9", 21 / 9], ["16:9", 16 / 9], ["3:2", 3 / 2], ["4:3", 4 / 3],
+    ["1:1", 1], ["3:4", 3 / 4], ["2:3", 2 / 3], ["9:16", 9 / 16], ["9:21", 9 / 21],
+  ];
+  const ratio = width / height;
+  return options.sort(
+    (a, b) => Math.abs(Math.log(ratio / a[1])) - Math.abs(Math.log(ratio / b[1]))
+  )[0][0];
 }
