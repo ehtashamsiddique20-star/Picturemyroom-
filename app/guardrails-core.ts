@@ -11,6 +11,47 @@ export const PLAN_LIMITS = {
 
 export type GuardrailPlan = keyof typeof PLAN_LIMITS;
 
+// Owner testing access. This file is only imported by server routes and
+// tests, never by client components, so the default owner emails stay
+// server side. OWNER_EMAILS in the server environment replaces these
+// defaults when set. Access is decided only from an email that Supabase
+// has verified for a signed in account. Anything the client sends, such
+// as an email or plan field in a request body, is never passed here.
+export const DEFAULT_OWNER_EMAILS = [
+  "ehtashamsiddique20@gmail.com",
+  "ehtashaam.siddique@gmail.com",
+] as const;
+
+export function parseOwnerEmails(
+  configured?: string | readonly string[] | null
+): string[] {
+  const raw =
+    configured == null
+      ? [...DEFAULT_OWNER_EMAILS]
+      : typeof configured === "string"
+        ? configured.split(/[,\s;]+/)
+        : [...configured];
+  const emails = raw
+    .map((value) => value.trim().toLowerCase())
+    .filter((value) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value));
+  // An empty or invalid OWNER_EMAILS value falls back to the defaults
+  // rather than locking the owner out or opening access to everyone.
+  return emails.length ? Array.from(new Set(emails)) : [...DEFAULT_OWNER_EMAILS];
+}
+
+export function hasOwnerAccess(input: {
+  // Email from the Supabase verified user record for the access token.
+  verifiedEmail?: string | null;
+  // True only when Supabase shows that email as confirmed.
+  emailConfirmed?: boolean;
+  configuredEmails?: string | readonly string[] | null;
+}): boolean {
+  if (!input.emailConfirmed || !input.verifiedEmail) return false;
+  return parseOwnerEmails(input.configuredEmails).includes(
+    input.verifiedEmail.trim().toLowerCase()
+  );
+}
+
 export type ReserveDecision =
   | { allowed: true; remainingAfter: number; globalRemainingAfter: number }
   | { allowed: false; reason: "global_cap" | "plan_limit"; remainingAfter: 0; globalRemainingAfter: number };
@@ -20,7 +61,21 @@ export function decideReserve(input: {
   identityUsed: number;
   globalUsed: number;
   globalCap?: number;
+  // True only for a verified owner account, decided server side by
+  // hasOwnerAccess. Owner testing bypasses plan counters and the
+  // global cap. Rate limits still apply in guardrails.ts.
+  owner?: boolean;
 }): ReserveDecision {
+  if (input.owner) {
+    return {
+      allowed: true,
+      remainingAfter: Number.POSITIVE_INFINITY,
+      globalRemainingAfter: Math.max(
+        0,
+        (input.globalCap ?? GLOBAL_DAILY_CAP) - input.globalUsed
+      ),
+    };
+  }
   const cap = input.globalCap ?? GLOBAL_DAILY_CAP;
   const globalRemainingAfter = Math.max(0, cap - input.globalUsed - 1);
   if (input.globalUsed >= cap) {

@@ -19,14 +19,88 @@ export default function Login() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [signedInAs, setSignedInAs] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [recovery, setRecovery] = useState(false);
 
   useEffect(() => {
     const sb = supabase();
     if (!sb) return;
+    // Magic links and password reset links return with the session in
+    // the page address. The Supabase client reads it automatically.
+    if (window.location.hash.includes("type=recovery")) setRecovery(true);
     sb.auth.getSession().then(({ data }) => {
       if (data.session?.user?.email) setSignedInAs(data.session.user.email);
     });
+    const { data: listener } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") setRecovery(true);
+      if (session?.user?.email) setSignedInAs(session.user.email);
+    });
+    return () => listener.subscription.unsubscribe();
   }, []);
+
+  function validEmail() {
+    return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  }
+
+  async function emailSignInLink() {
+    const sb = supabase();
+    if (!sb) { setMessage("Accounts are not configured yet. Please try again later."); return; }
+    if (!validEmail()) { setMessage("Enter your email first, then tap Email me a sign in link."); return; }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await sb.auth.signInWithOtp({
+        email: email.trim(),
+        options: {
+          emailRedirectTo: `${window.location.origin}/studio`,
+          shouldCreateUser: true,
+        },
+      });
+      if (error) setMessage(error.message);
+      else setMessage("Check your email and tap the sign in link. It will open the Studio with you signed in. No password is needed.");
+    } catch {
+      setMessage("Something went wrong. Please try again.");
+    }
+    setBusy(false);
+  }
+
+  async function forgotPassword() {
+    const sb = supabase();
+    if (!sb) { setMessage("Accounts are not configured yet. Please try again later."); return; }
+    if (!validEmail()) { setMessage("Enter your email first, then tap Forgot password."); return; }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await sb.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/login`,
+      });
+      if (error) setMessage(error.message);
+      else setMessage("Check your email and tap the password reset link. It will bring you back here to choose a new password.");
+    } catch {
+      setMessage("Something went wrong. Please try again.");
+    }
+    setBusy(false);
+  }
+
+  async function saveNewPassword() {
+    const sb = supabase();
+    if (!sb) { setMessage("Accounts are not configured yet. Please try again later."); return; }
+    if (newPassword.length < 6) { setMessage("Choose a password of at least 6 characters."); return; }
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await sb.auth.updateUser({ password: newPassword });
+      if (error) setMessage(error.message);
+      else {
+        setRecovery(false);
+        setNewPassword("");
+        setMessage("Your new password is saved. You are signed in.");
+      }
+    } catch {
+      setMessage("Something went wrong. Please try again.");
+    }
+    setBusy(false);
+  }
 
   async function submit() {
     const sb = supabase();
@@ -70,7 +144,18 @@ export default function Login() {
     <main className="auth-wrap"><div className="auth-card">
       <h1>{mode === "in" ? "Sign in" : "Create your free account"}</h1>
       <p>Your account keeps your room designs together. Your first 5 designs are free with no account. A free account then gives you 2 designs a week. No card is required.</p>
-      {signedInAs ? (
+      {recovery ? (
+        <div>
+          <p><strong>Choose a new password.</strong> Then go to the Studio.</p>
+          <label style={{ display: "block", marginTop: 16 }}>New password
+            <input id="login-new-password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" style={{ marginTop: 8 }} />
+          </label>
+          <button type="button" className="cta" onClick={saveNewPassword} disabled={busy} style={{ marginTop: 24, width: "100%" }}>
+            {busy ? "Please wait" : "Save new password"}
+          </button>
+          <p style={{ marginTop: 16 }}><a href="/studio">Go to the Studio</a></p>
+        </div>
+      ) : signedInAs ? (
         <div>
           <p>You are signed in as <strong>{signedInAs}</strong>.</p>
           <p><a className="cta" href="/studio">Go to the Studio</a></p>
@@ -81,12 +166,19 @@ export default function Login() {
           <label style={{ display: "block", marginTop: 16 }}>Email
             <input id="login-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} style={{ marginTop: 8 }} />
           </label>
+          <p style={{ marginTop: 16, fontWeight: 600 }}>Owner testing? Enter the owner email and tap Email me a sign in link. No password is needed. The link opens the Studio with unlimited designs.</p>
+          <button type="button" className="cta" onClick={emailSignInLink} disabled={busy} style={{ marginTop: 12, width: "100%" }}>
+            {busy ? "Please wait" : "Email me a sign in link"}
+          </button>
           <label style={{ display: "block", marginTop: 16 }}>Password
             <input id="login-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={mode === "in" ? "current-password" : "new-password"} style={{ marginTop: 8 }} />
           </label>
           <button type="button" className="cta" onClick={submit} disabled={busy} style={{ marginTop: 24, width: "100%" }}>
             {busy ? "Please wait" : mode === "in" ? "Sign in" : "Create account"}
           </button>
+          <p style={{ marginTop: 16 }}>
+            <button type="button" onClick={forgotPassword} disabled={busy}>Forgot password</button>
+          </p>
           <p style={{ marginTop: 16 }}>
             {mode === "in" ? (
               <>New here? <button type="button" onClick={() => setMode("up")}>Create a free account</button></>
