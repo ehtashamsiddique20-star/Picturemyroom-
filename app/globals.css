@@ -333,3 +333,21 @@ textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 4px rgba(181,101,2
   .nav-links a.nav-cta { padding-left: 11px; padding-right: 11px; }
   .country-actions button { font-size: 14px; }
 }
+
+/* Auth aware header, Tash screenshot 2026-12-27. Signed in visitors see
+   Account or Owner plus Sign out, never Sign in. The placeholder holds
+   the space while the session is read, so there is no wrong flash. */
+.nav-auth-placeholder { display: inline-block; width: 72px; min-height: 44px; }
+.nav-links button.nav-signout { color: var(--brown); font-family: var(--sans); font-size: 15px; font-weight: 650; padding: 10px 14px; border: 0; border-radius: 999px; min-height: 44px; background: transparent; cursor: pointer; white-space: nowrap; }
+.nav-links button.nav-signout:hover { background: var(--beige-soft); }
+@media (max-width: 640px) {
+  .nav-links a.nav-auth, .nav-links button.nav-signout { display: inline-flex; align-items: center; }
+  .nav-links button.nav-signout { padding: 8px 8px; font-size: 14px; min-height: 42px; }
+  .nav-auth-placeholder { width: 58px; min-height: 42px; }
+  /* Signed in adds one more control. The logo mark alone carries the
+     brand on small phones so Owner, Sign out and Design free all fit. */
+  .nav.signed-in .brand-name { display: none; }
+}
+@media (max-width: 400px) {
+  .nav-links button.nav-signout { font-size: 13.5px; padding-left: 7px; padding-right: 7px; }
+}
