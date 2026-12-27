@@ -3,6 +3,7 @@ import Script from "next/script";
 import { Cormorant_Garamond, Manrope } from "next/font/google";
 import "./globals.css";
 import Header from "./Header";
+import MobileCta from "./MobileCta";
 import JsonLd from "./JsonLd";
 import { SITE_URL, SITE_NAME } from "./seo";
 import { SEARCH_INDEXING_ENABLED } from "./search-indexing";
@@ -133,7 +134,7 @@ gtag('config', 'G-DZFBFBH8V0', { anonymize_ip: true });`}
           </nav>
           <span className="footer-links">© PictureMyRoom · Nova Scotia, Canada · contact@picturemyroom.com</span>
         </footer>
-        <div className="mobile-cta"><a className="cta" href="/studio">Design my room free</a></div>
+        <MobileCta />
         <script type="text/javascript" src="https://s.skimresources.com/js/314376X1803180.skimlinks.js"></script>
       </body>
     </html>

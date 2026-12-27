@@ -2,9 +2,12 @@
 //
 // The rule this file protects: a numbered dot belongs to one planned
 // catalogue product. Detection only decides where that product sits in the
-// picture. It never decides which product the tap opens. When detection is
-// not trustworthy for a piece, the dot is omitted and the piece stays in
-// the shopping list below the picture, so a wrong number is never shown.
+// picture. It never decides which product the tap opens. Numbers are
+// assigned from the planned shopping list first, so the picture dot and
+// the list item always carry the same number and the counts match. When
+// detection is not trustworthy for a piece, its dot is omitted rather
+// than risking a number on the wrong item, and the numbered list item
+// clearly says to tap it to shop that piece.
 
 export type CatalogueProduct = {
   id: string;
@@ -102,16 +105,46 @@ export function genericPhrase(piece: string): string {
   return GENERIC_PHRASE[piece] || piece.toLowerCase();
 }
 
+const ALTERNATE_PHRASE: Record<string, string[]> = {
+  Sofa: ["couch", "sectional sofa", "loveseat sofa"],
+  Armchair: ["accent chair", "lounge chair", "single armchair"],
+  "Coffee table": ["low table in front of sofa", "center table", "rectangular coffee table"],
+  "Side table": ["end table beside sofa", "small accent table", "bedside side table"],
+  Rug: ["carpet rug on floor", "floor rug under furniture", "patterned area rug"],
+  "Floor lamp": ["standing lamp", "tall lamp with shade", "lamp on the floor"],
+  "Wall art": ["framed picture on wall", "artwork hanging on wall", "canvas print on wall"],
+  Curtains: ["curtains on window", "window drapes", "hanging curtain panels"],
+};
+
+// Several ways to ask the detector for the same planned piece, most
+// specific first. Recall improves because one wording often finds a
+// piece another wording misses, while plausibility scoring still rejects
+// boxes that cannot be that piece.
+export function detectionPhrases(pick: PlanPickInput): string[] {
+  const colour = (pick.colour || "").toLowerCase().trim();
+  const generic = genericPhrase(pick.piece);
+  const phrases = [
+    detectionPhrase(pick),
+    colour && colour !== "multicolour" ? `${colour} ${generic}` : "",
+    generic,
+    ...(ALTERNATE_PHRASE[pick.piece] || []),
+    colour && colour !== "multicolour"
+      ? `${colour} ${pick.piece.toLowerCase()}`
+      : pick.piece.toLowerCase(),
+  ];
+  return Array.from(new Set(phrases.filter(Boolean)));
+}
+
 // Placement guidance for the render prompt, so each planned piece is drawn
 // once, fully visible, and separated from pieces it could be confused with.
 const PLACEMENT: Record<string, string> = {
   Sofa: "Place exactly one sofa as the main seat, fully visible and not cropped by the picture edge.",
   Armchair: "Place exactly one armchair, clearly separate from the sofa, fully visible.",
   "Coffee table": "Place exactly one coffee table in front of the sofa, fully visible.",
-  "Side table": "Place exactly one small side table beside the sofa or armchair, fully visible.",
+  "Side table": "Place exactly one small side table beside the main seat or bed, fully visible.",
   Rug: "Place exactly one area rug flat on the floor under the seating area, with its edges visible.",
   "Floor lamp": "Place exactly one tall floor lamp standing on the floor, with its full height and shade visible.",
-  "Wall art": "Hang exactly one framed wall art piece flat on the wall above the sofa, fully visible.",
+  "Wall art": "Hang exactly one framed wall art piece flat on the main wall, fully visible.",
   Curtains: "Hang curtains on the window only, with the full length visible.",
 };
 
@@ -120,9 +153,10 @@ export function renderGuidance(pick: PlanPickInput): string {
   const look = (pick.look || pick.name || pick.piece).trim();
   const placement = PLACEMENT[pick.piece] || `Show exactly one ${pick.piece.toLowerCase()}, fully visible.`;
   return (
-    `The ${pick.piece.toLowerCase()} must be this real product and no other: ${look}` +
+    `The ${pick.piece.toLowerCase()} must be this exact real product and no substitute: ${look}` +
     (traits ? `, in ${traits}` : "") +
-    `. Keep its colour, material and shape faithful to that product. ${placement}`
+    `. Copy its exact colour, shape, proportions, material, legs or base, arms or edges, pattern and distinctive details. ` +
+    `Do not redesign it, recolour it, simplify it or replace it with a similar ${pick.piece.toLowerCase()}. ${placement}`
   );
 }
 
@@ -142,14 +176,14 @@ type Rule = {
 };
 
 const RULES: Record<string, Rule> = {
-  Sofa: { minArea: 4, maxArea: 55, minW: 18, maxW: 95, minH: 10, maxH: 70, minAspect: 1.1, maxAspect: 6, centreY: [25, 90] },
-  Armchair: { minArea: 2, maxArea: 35, minW: 10, maxW: 60, minH: 12, maxH: 75, minAspect: 0.45, maxAspect: 2.2, centreY: [25, 92] },
-  "Coffee table": { minArea: 1, maxArea: 30, minW: 12, maxW: 70, minH: 5, maxH: 45, minAspect: 1.0, maxAspect: 7, centreY: [40, 97] },
-  "Side table": { minArea: 0.4, maxArea: 18, minW: 5, maxW: 40, minH: 7, maxH: 55, minAspect: 0.3, maxAspect: 2.4, centreY: [35, 95] },
-  Rug: { minArea: 4, maxArea: 65, minW: 25, maxW: 100, minH: 6, maxH: 55, minAspect: 1.2, maxAspect: 12, centreY: [55, 99] },
-  "Floor lamp": { minArea: 0.4, maxArea: 22, minW: 3, maxW: 35, minH: 18, maxH: 95, minAspect: 0.08, maxAspect: 0.9, centreY: [15, 85] },
-  "Wall art": { minArea: 0.6, maxArea: 35, minW: 7, maxW: 70, minH: 7, maxH: 60, minAspect: 0.35, maxAspect: 3.2, centreY: [5, 62] },
-  Curtains: { minArea: 1.5, maxArea: 45, minW: 6, maxW: 70, minH: 25, maxH: 100, minAspect: 0.12, maxAspect: 2.2, centreY: [10, 75] },
+  Sofa: { minArea: 3, maxArea: 60, minW: 15, maxW: 98, minH: 8, maxH: 75, minAspect: 0.9, maxAspect: 7, centreY: [20, 94] },
+  Armchair: { minArea: 1.2, maxArea: 40, minW: 8, maxW: 65, minH: 10, maxH: 80, minAspect: 0.35, maxAspect: 2.6, centreY: [20, 95] },
+  "Coffee table": { minArea: 0.6, maxArea: 35, minW: 9, maxW: 75, minH: 4, maxH: 50, minAspect: 0.8, maxAspect: 8, centreY: [35, 98] },
+  "Side table": { minArea: 0.25, maxArea: 22, minW: 4, maxW: 45, minH: 6, maxH: 60, minAspect: 0.25, maxAspect: 2.8, centreY: [30, 97] },
+  Rug: { minArea: 2.5, maxArea: 70, minW: 20, maxW: 100, minH: 5, maxH: 60, minAspect: 1.0, maxAspect: 14, centreY: [48, 99] },
+  "Floor lamp": { minArea: 0.25, maxArea: 26, minW: 2.5, maxW: 40, minH: 15, maxH: 98, minAspect: 0.06, maxAspect: 1.1, centreY: [12, 90] },
+  "Wall art": { minArea: 0.4, maxArea: 40, minW: 6, maxW: 75, minH: 6, maxH: 65, minAspect: 0.3, maxAspect: 3.6, centreY: [4, 68] },
+  Curtains: { minArea: 1, maxArea: 50, minW: 5, maxW: 75, minH: 20, maxH: 100, minAspect: 0.1, maxAspect: 2.6, centreY: [8, 80] },
 };
 
 export function scoreBox(piece: string, box: DetectionBox): number {
@@ -199,8 +233,8 @@ function overlapRatio(a: DetectionBox, b: DetectionBox): number {
 }
 
 // Pairs that are easy to confuse. When their boxes claim the same object,
-// only the stronger detection keeps its dot. The other piece remains in
-// the list below the picture without a number.
+// only the stronger detection keeps its dot. The other piece keeps its
+// planned number in the list below, with a clear tap to shop note.
 const CONFUSABLE: [string, string][] = [
   ["Sofa", "Armchair"],
   ["Coffee table", "Side table"],
@@ -221,7 +255,10 @@ export type Hotspot = {
   bh: number;
 };
 
-export function selectHotspots(candidates: DetectionCandidate[]): Hotspot[] {
+export function selectHotspots(
+  candidates: DetectionCandidate[],
+  plannedPieces: string[] = []
+): Hotspot[] {
   const usable = candidates.filter((c) => c.score > 0);
   // Strongest detection first for conflict resolution only. Numbering is
   // applied afterwards in fixed piece order.
@@ -250,11 +287,18 @@ export function selectHotspots(candidates: DetectionCandidate[]): Hotspot[] {
     const i = PIECE_ORDER.indexOf(piece);
     return i === -1 ? PIECE_ORDER.length : i;
   };
+  const plannedOrder = plannedPieces.length
+    ? plannedPieces
+    : [...kept].sort((a, b) => order(a.piece) - order(b.piece)).map((c) => c.piece);
+  const numberFor = (piece: string) => {
+    const i = plannedOrder.indexOf(piece);
+    return i === -1 ? plannedOrder.length + order(piece) + 1 : i + 1;
+  };
   return kept
-    .sort((a, b) => order(a.piece) - order(b.piece))
+    .sort((a, b) => numberFor(a.piece) - numberFor(b.piece))
     .slice(0, 8)
-    .map((c, i) => ({
-      n: i + 1,
+    .map((c) => ({
+      n: numberFor(c.piece),
       piece: c.piece,
       productId: c.productId,
       x: Math.min(96, Math.max(4, Math.round(c.bx + c.bw / 2))),
@@ -347,9 +391,11 @@ export function rankMatches(
       matchLabel:
         pick && p.id === pick.id
           ? "The one in your design"
-          : i === 0
-            ? "Closest match"
-            : "Similar option",
+          : pick
+            ? "Similar alternative"
+            : i === 0
+              ? "Closest match"
+              : "Similar alternative",
     })),
   };
 }

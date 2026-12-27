@@ -187,13 +187,13 @@ export const STYLE_DEFINITIONS: Record<string, StyleDefinition> = {
   },
   Luxury: {
     name: "Luxury",
-    palette: "ivory, champagne gold, deep charcoal and rich stone tones",
-    materials: "velvet, marble, brushed brass, polished stone and high gloss finishes",
+    palette: "ivory, champagne gold, deep charcoal, rich stone tones and jewel toned accents",
+    materials: "plush velvet, real marble look stone, brushed brass, crystal, polished stone and high gloss lacquer",
     shapes: "grand generous seating, statement tables and symmetrical arrangement",
     textiles: "plush velvet cushions, a thick ivory rug and full length elegant curtains",
     lighting: "glamorous warm light from a gold statement floor lamp",
-    decor: "large elegant artwork, marble and brass objects, orchids and a grand mirror",
-    avoid: "budget flat pack look, plastic, rustic wood, casual clutter",
+    decor: "oversized elegant artwork, marble and brass objects, orchids, a grand arched mirror, layered cushions and hotel suite styling",
+    avoid: "budget flat pack look, plastic, rustic wood, casual clutter, plain bare walls, cheap looking fabric and sparse empty corners",
     colours: ["gold", "ivory", "grey", "cream", "black"],
     avoidColours: ["rust", "turquoise", "orange"],
     tagWeights: { Luxury: 60, Contemporary: 20 },
@@ -252,6 +252,105 @@ export function stylePrompt(style: string): string {
   );
 }
 
+// Wall, floor and window treatment for every style. Tash found designs
+// too basic because only furniture changed. A real redesign changes the
+// surfaces too, while the architecture itself stays exactly where it is.
+const SURFACES: Record<string, { walls: string; floor: string; curtains: string; ceiling: string }> = {
+  "Warm Minimalist": { walls: "warm cream limewash walls with one soft clay arch shape painted behind the main furniture", floor: "pale honey oak floorboards with a beige textured rug", curtains: "full length plain cream linen curtains", ceiling: "warm white ceiling with a soft clay pendant" },
+  "South Asian": { walls: "warm cream walls with a deep emerald or burgundy feature wall, arched niches and framed miniature style art", floor: "rich teak toned wood floor with a burgundy and gold patterned rug", curtains: "full length cream curtains with a gold and burgundy border", ceiling: "warm cream ceiling with a brass lantern pendant" },
+  Modern: { walls: "crisp white walls with one charcoal panelled feature wall and a bold accent artwork", floor: "pale polished concrete or light grey wood floor with a flat geometric rug", curtains: "smooth flat charcoal or white curtains in clean folds", ceiling: "white ceiling with a sculptural modern pendant" },
+  Scandinavian: { walls: "snow white walls with pale birch slat panelling on one wall", floor: "pale birch wood floor with a flat weave wool rug", curtains: "sheer white curtains that keep the northern light", ceiling: "white ceiling with a simple pale wood pendant" },
+  Boho: { walls: "warm terracotta or cream walls with macrame, woven wall baskets and layered prints", floor: "warm worn wood floor with layered patterned rugs", curtains: "natural cotton curtains with tassels", ceiling: "cream ceiling with a woven rattan pendant" },
+  Farmhouse: { walls: "warm white shiplap look panelling with sage green accents", floor: "weathered wide plank wood floor with a jute or faded vintage rug", curtains: "natural linen curtains in soft folds", ceiling: "warm white ceiling with a black metal lantern pendant" },
+  "Mid Century Modern": { walls: "cream walls with a walnut slat feature wall and abstract art", floor: "warm walnut toned wood floor with a mustard and teal geometric rug", curtains: "mustard or teal curtains in clean folds", ceiling: "cream ceiling with a sputnik style pendant" },
+  Coastal: { walls: "sandy white walls with whitewashed wood panelling and seascape art", floor: "whitewashed wood floor with a sandy jute rug", curtains: "sheer white linen curtains moving in a sea breeze", ceiling: "white ceiling with a rattan pendant" },
+  Industrial: { walls: "exposed brick look or concrete grey walls with black framed art", floor: "dark worn wood or concrete floor with a faded dark rug", curtains: "heavy charcoal curtains", ceiling: "dark ceiling detail with black metal Edison pendants" },
+  "Modern Minimalist": { walls: "pure white flat walls with one monochrome artwork and no decoration clutter", floor: "pale matte floor with one plain light grey rug", curtains: "flat white blinds or plain white curtains", ceiling: "plain white ceiling with a slim black pendant" },
+  Contemporary: { walls: "soft warm grey walls with gentle panel moulding and large abstract art", floor: "light oak floor with a soft abstract rug", curtains: "taupe curtains in elegant folds", ceiling: "warm white ceiling with a modern globe pendant" },
+  Luxury: { walls: "ivory walls with elegant panel moulding, champagne gold trim, a grand mirror and oversized artwork", floor: "polished stone or rich herringbone wood floor with a thick plush ivory rug", curtains: "full length ivory velvet curtains with gold tiebacks, layered with sheers", ceiling: "detailed ceiling with a crystal and brass chandelier" },
+  Traditional: { walls: "deep green or burgundy walls with classic panel moulding and framed landscape art", floor: "polished mahogany toned wood floor with an oriental style rug", curtains: "heavy lined damask curtains with tiebacks", ceiling: "cream ceiling with a classic brass chandelier" },
+  "Budget-friendly": { walls: "fresh white walls with one colourful print and cheerful cushions for colour", floor: "light simple wood floor with an affordable patterned rug", curtains: "simple white or colourful curtains", ceiling: "white ceiling with a simple friendly pendant" },
+};
+
+export function surfacePrompt(style: string): string {
+  const surface = SURFACES[style];
+  if (!surface) return "Change the wall colour, floor finish and curtains to match the chosen style.";
+  return (
+    `Transform the surfaces, not only the furniture. Walls: ${surface.walls}. ` +
+    `Floor: ${surface.floor}. Window treatment: ${surface.curtains}. ` +
+    `Ceiling where visible: ${surface.ceiling}. ` +
+    `The walls, windows, doors and camera angle stay in the same place. Only their colour, finish and dressing change.`
+  );
+}
+
+// Pieces that belong in each room type. A bedroom must never plan a sofa
+// and coffee table set. The catalogue has no bed yet, so bedroom shopping
+// pieces are the real pieces around the bed, and the bed itself is styled
+// in the picture without pretending a catalogue product exists for it.
+export function roomPieces(roomType: string): string[] {
+  const room = (roomType || "").toLowerCase();
+  if (room.includes("bedroom") || room.includes("kids")) {
+    return ["Side table", "Rug", "Floor lamp", "Wall art", "Curtains", "Armchair"];
+  }
+  if (room.includes("dining")) {
+    return ["Side table", "Rug", "Floor lamp", "Wall art", "Curtains", "Armchair"];
+  }
+  if (room.includes("office")) {
+    return ["Armchair", "Side table", "Rug", "Floor lamp", "Wall art", "Curtains"];
+  }
+  if (room.includes("kitchen")) {
+    return ["Side table", "Rug", "Floor lamp", "Wall art", "Curtains"];
+  }
+  return [...PLAN_PIECES];
+}
+
+export function roomPrompt(roomType: string, style: string): string {
+  const room = (roomType || "Living room").toLowerCase();
+  if (room.includes("bedroom") || room.includes("kids")) {
+    return (
+      `This is a bedroom. The hero is a beautifully made bed with a ${style} headboard, layered bedding, ` +
+      `plump pillows, a throw and cushions in the style palette. Add bedside tables with lamps where space allows, ` +
+      `a rug under or beside the bed, curtains, wall art above the headboard and a reading chair only if the room has space. ` +
+      `Do not put a living room sofa set or coffee table in this bedroom.`
+    );
+  }
+  if (room.includes("dining")) {
+    return `This is a dining room. The hero is a dining table with chairs in the ${style} look, a rug under the table, a pendant or lamp, curtains and wall art. Do not turn it into a living room.`;
+  }
+  if (room.includes("kitchen")) {
+    return `This is a kitchen. Keep the kitchen layout and change cabinet colour, handles, backsplash, lighting, curtains and decor in the ${style} look. Do not add a sofa set.`;
+  }
+  if (room.includes("office")) {
+    return `This is a home office. The hero is a desk and chair in the ${style} look, with a rug, lamp, curtains, wall art and tidy storage. Do not turn it into a living room.`;
+  }
+  return `This is a living room. Arrange the seating for conversation around the rug and tables, with lighting, curtains, wall art and plants finishing every corner.`;
+}
+
+export function budgetPrompt(budget: number | null, currency: string): string {
+  if (!budget || !Number.isFinite(budget)) return "";
+  if (budget >= 4000) {
+    return `Budget tier: ${budget} ${currency} is a generous budget. Show richer materials, a statement piece, layered textiles, larger artwork and a finished designer look. Every surface should look considered and expensive.`;
+  }
+  if (budget >= 2000) {
+    return `Budget tier: ${budget} ${currency} is a comfortable budget. Show quality materials, layered cushions and throws, good lighting and a clearly finished room, not a basic empty one.`;
+  }
+  if (budget >= 1000) {
+    return `Budget tier: ${budget} ${currency} is a careful budget. Keep pieces simple and smart, but still style the walls, curtains, rug, cushions and lighting so the room feels complete.`;
+  }
+  return `Budget tier: ${budget} ${currency} is a tight budget. Keep pieces simple and affordable looking, use colour and textiles for impact, and still finish the walls, curtains and lighting. Never make it look bare or unfinished.`;
+}
+
+export function transformationPrompt(
+  style: string,
+  roomType: string,
+  budget: number | null,
+  currency: string
+): string {
+  return [surfacePrompt(style), roomPrompt(roomType, style), budgetPrompt(budget, currency)]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export type StyleScorableProduct = {
   id: string;
   piece: string;
@@ -307,10 +406,12 @@ export const PLAN_PIECES = [
 export function choosePlanPicks<T extends StyleScorableProduct>(
   products: T[],
   style: string,
-  budget: number | null
+  budget: number | null,
+  roomType: string = "Living room"
 ): Map<string, T> {
+  const pieces = roomPieces(roomType);
   const byPiece = new Map<string, T[]>();
-  for (const piece of PLAN_PIECES) {
+  for (const piece of pieces) {
     byPiece.set(piece, products.filter((p) => p.piece === piece));
   }
   const ranked = (piece: string) =>
@@ -326,18 +427,18 @@ export function choosePlanPicks<T extends StyleScorableProduct>(
 
   const picks = new Map<string, T>();
   if (budget === null) {
-    for (const piece of PLAN_PIECES) {
+    for (const piece of pieces) {
       const pool = ranked(piece);
       if (pool.length) picks.set(piece, pool[0]);
     }
     return picks;
   }
 
-  const cheapestTotal = PLAN_PIECES.reduce((sum, piece) => sum + cheapest(piece), 0);
+  const cheapestTotal = pieces.reduce((sum, piece) => sum + cheapest(piece), 0);
   let spent = 0;
   if (cheapestTotal <= budget) {
-    PLAN_PIECES.forEach((piece, index) => {
-      const reserve = PLAN_PIECES.slice(index + 1).reduce(
+    pieces.forEach((piece, index) => {
+      const reserve = pieces.slice(index + 1).reduce(
         (sum, later) => sum + cheapest(later),
         0
       );
@@ -357,7 +458,7 @@ export function choosePlanPicks<T extends StyleScorableProduct>(
   // the highest priority pieces with the best style fit that still fits,
   // but never spend so much on one piece that nothing is left for the
   // next priority piece when a cheaper fitting option exists.
-  for (const piece of PLAN_PIECES) {
+  for (const piece of pieces) {
     const pool = ranked(piece).filter((p) => spent + p.price <= budget);
     if (!pool.length) continue;
     // Best style fit that fits, cheapest on a tie. Choosing the cheapest

@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   PIECE_ORDER,
   bestBox,
-  detectionPhrase,
-  genericPhrase,
+  detectionPhrases,
   renderGuidance,
   selectHotspots,
   type DetectionBox,
@@ -11,17 +10,17 @@ import {
   type PlanPickInput,
 } from "../../shop-logic";
 import { finishDesign, reserveDesign } from "../../guardrails";
-import { styleDefinition, stylePrompt } from "../../style-definitions";
+import { styleDefinition, stylePrompt, transformationPrompt } from "../../style-definitions";
 
 // Allow up to 60s: the render poll below caps at ~55s.
 export const maxDuration = 60;
 
-// Detection runs once per planned piece, using a phrase built from the
-// planned product colour and material. A generic phrase is tried only when
-// the specific phrase finds no plausible box. Boxes are scored for
+// Detection tries several phrases per planned piece, most specific
+// first, and keeps the strongest plausible box. Boxes are scored for
 // plausibility in shop-logic. An implausible box is rejected and that
-// piece gets no dot, rather than a number on the wrong item. The piece
-// stays in the shopping list below the picture.
+// piece gets no dot, rather than a number on the wrong item. Its planned
+// number stays in the shopping list below with a tap to shop note, so
+// picture numbers and list numbers always match.
 async function detectBoxes(
   imageUrl: string,
   phrase: string,
@@ -81,13 +80,17 @@ async function detectPiece(
   imgW: number,
   imgH: number
 ): Promise<DetectionCandidate | null> {
-  const specific = detectionPhrase(pick);
-  let found = bestBox(pick.piece, await detectBoxes(imageUrl, specific, headers, hardDeadline, imgW, imgH));
-  if (!found && Date.now() < hardDeadline - 3000) {
-    const generic = genericPhrase(pick.piece);
-    if (generic !== specific) {
-      found = bestBox(pick.piece, await detectBoxes(imageUrl, generic, headers, hardDeadline, imgW, imgH));
-    }
+  let found: DetectionCandidate | null = null;
+  for (const phrase of detectionPhrases(pick)) {
+    if (Date.now() >= hardDeadline - 2500) break;
+    const candidate = bestBox(
+      pick.piece,
+      await detectBoxes(imageUrl, phrase, headers, hardDeadline, imgW, imgH)
+    );
+    if (candidate && (!found || candidate.score > found.score)) found = candidate;
+    // A strong plausible box is enough. Weaker finds keep trying other
+    // wordings, which is how pieces that were missed get their dot.
+    if (found && found.score >= 3.4) break;
   }
   return found ? { ...found, productId: pick.productId } : null;
 }
@@ -109,7 +112,10 @@ async function detectHotspots(
   const found = await Promise.all(
     targets.map((pick) => detectPiece(imageUrl, pick, headers, hardDeadline, imgW, imgH))
   );
-  return selectHotspots(found.filter((c): c is DetectionCandidate => c !== null));
+  return selectHotspots(
+    found.filter((c): c is DetectionCandidate => c !== null),
+    targets.map((pick) => pick.piece)
+  );
 }
 
 // Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
@@ -125,7 +131,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "That request could not be read. Please try again." }, { status: 400 });
   }
-  const { prompt, imageUrl, picks, deviceId, style } = body ?? {};
+  const { prompt, imageUrl, picks, deviceId, style, roomType, budget, currency } = body ?? {};
   const key = process.env.FAL_KEY;
   if (!key) return NextResponse.json({ error: "The design service is not configured yet." }, { status: 500 });
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000)
@@ -161,15 +167,25 @@ export async function POST(req: NextRequest) {
   // Strong style identity, added on the server so every client gets it.
   // Naming the style alone produced near identical rooms across styles.
   // The identity block spells out palette, materials, shapes, textiles,
-  // lighting and decor, and bans the traits of other styles.
-  if (typeof style === "string" && styleDefinition(style)) {
-    fullPrompt = `${fullPrompt} ${stylePrompt(style)}`;
+  // lighting and decor, and bans the traits of other styles. Surfaces,
+  // room type and budget tier are added too, so walls, floor and
+  // curtains change and a bedroom never becomes a living room set.
+  const styleName = typeof style === "string" && styleDefinition(style) ? style : "";
+  const roomName = typeof roomType === "string" && roomType.length <= 40 ? roomType : "Living room";
+  const budgetNum =
+    typeof budget === "number" && Number.isFinite(budget) && budget > 0 && budget <= 100000
+      ? budget
+      : null;
+  const currencyName = currency === "USD" ? "USD" : "CAD";
+  if (styleName) {
+    fullPrompt = `${fullPrompt} ${stylePrompt(styleName)} ${transformationPrompt(styleName, roomName, budgetNum, currencyName)}`;
   }
   if (validPicks.length) {
     const lines = validPicks.map((p) => renderGuidance(p));
     fullPrompt =
-      `${prompt} Furnish with exactly these pieces and no others of their kind. ` +
+      `${fullPrompt} Furnish with exactly these shoppable pieces and no others of their kind. ` +
       `Do not add a second sofa, armchair, table, lamp, rug, artwork or curtains beyond the ones named here. ` +
+      `Each named piece must copy the exact real product described, with no similar substitute. ` +
       lines.join(" ");
   }
 
