@@ -46,12 +46,14 @@ type MatchProduct = {
 
 type Usage = {
   plan: string;
-  limit: number;
+  limit: number | null;
   used: number;
-  remaining: number;
+  remaining: number | null;
   globalCap: number;
   globalUsed: number;
   resets: string;
+  owner?: boolean;
+  signedIn?: boolean;
 };
 
 function deviceId(): string {
@@ -536,13 +538,18 @@ export default function Studio() {
         <span>Small room or rental friendly: space-saving pieces, no permanent changes</span>
       </label>
 
-      {usage ? (
+      {usage?.owner ? (
+        <p role="status" className="usage-note">
+          <strong>Owner testing. Unlimited designs.</strong> You have made {usage.used} owner {usage.used === 1 ? "design" : "designs"} today. Visitor limits do not apply to your signed in owner account.
+        </p>
+      ) : usage ? (
         <p role="status" className="usage-note">
           You have {usage.remaining} of {usage.limit} designs left on your {usage.plan} plan. {usage.resets}
           {usage.remaining === 0 ? <> <a href="/login">Sign in or create a free account</a> or <a href="/#plans">see Gold and Premium</a>.</> : null}
+          {!usage.signedIn ? <> Owner testing? <a href="/login">Sign in with the owner account</a> for unlimited designs.</> : null}
         </p>
       ) : (
-        <p className="usage-note">First 5 designs free. Then 2 designs a week with a free account.</p>
+        <p className="usage-note">First 5 designs free. Then 2 designs a week with a free account. Owner testing? <a href="/login">Sign in with the owner account</a> for unlimited designs.</p>
       )}
       <div className="generate-area">
         {!photo && !busy && <p className="generate-help" role="status">Add a photo first to start.</p>}
@@ -567,9 +574,10 @@ export default function Studio() {
             <h2 style={{ marginTop: 0 }}>Try another style, same photo</h2>
             <p style={{ color: "#7a6353", fontWeight: 600 }}>
               Tap a style and we redesign this same photo with your same budget and
-              settings. No need to upload again or choose everything again. Each new
-              style uses 1 design from your allowance.
-              {usage ? ` You have ${usage.remaining} of ${usage.limit} designs left.` : ""}
+              settings. No need to upload again or choose everything again.{" "}
+              {usage?.owner
+                ? "Owner testing is on, so style switching is unlimited for you."
+                : `Each new style uses 1 design from your allowance.${usage ? ` You have ${usage.remaining} of ${usage.limit} designs left.` : ""}`}
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
               {STYLES.map((s) => {
