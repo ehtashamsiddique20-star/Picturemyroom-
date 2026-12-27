@@ -6,6 +6,12 @@ import {
   type PlanPickInput,
 } from "../../shop-logic";
 import { detectHotspots } from "../../detect";
+import {
+  RenderServiceError,
+  referencePrompt,
+  selectProductReferences,
+  submitRender,
+} from "../../render-multi";
 import { finishDesign, reserveDesign } from "../../guardrails";
 import { roomPreservationPrompt, styleDefinition, stylePrompt, transformationPrompt } from "../../style-definitions";
 import catalogue from "../../../data/products.json";
@@ -16,9 +22,14 @@ export const maxDuration = 120;
 // Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
 // Uses FLUX Kontext (image editing): the render keeps the room in the photo and
 // restyles it. Polls the queue with a hard cap so a request never hangs.
+// When planned products exist, the multi reference endpoint receives the
+// room photo plus the hero products' own photos, so the pictured pieces
+// match the products the numbered dots open. If that submit is rejected
+// immediately, before generation, the single image endpoint runs once
+// instead. See app/render-multi.ts for the reference cap and cost notes.
 // NOTE: fal-ai/flux-pro/kontext takes a single "image_url" (NOT "image_urls").
 // Sending the plural field makes fal complete instantly with a validation
-// error and no image.
+// error and no image. The plural field belongs to the multi endpoint only.
 export async function POST(req: NextRequest) {
   let body: any;
   try {
@@ -123,48 +134,42 @@ export async function POST(req: NextRequest) {
 
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
   const deadline = Date.now() + 55000;
+  // Product reference photos for the hero pieces, from available
+  // catalogue products only. validPicks already passed the catalogue
+  // and availability check above, so a dead or invented product can
+  // never become a reference image.
+  const refs = selectProductReferences(validPicks);
+  const multiPrompt = refs.length
+    ? `${roomPreservationPrompt()} ${referencePrompt(refs)} ${fullPrompt}`
+    : fullPrompt;
   try {
-    const submit = await fetch("https://queue.fal.run/fal-ai/flux-pro/kontext", {
-      method: "POST",
+    const outcome = await submitRender({
+      fetchFn: fetch,
       headers,
-      body: JSON.stringify({
-          prompt: fullPrompt,
-          image_url: imageUrl,
-          output_format: "jpeg",
-          guidance_scale: 3.5,
-          enhance_prompt: false,
-          aspect_ratio: aspectRatioFor(Number(photoWidth) || 0, Number(photoHeight) || 0),
-        }),
+      multiPrompt,
+      singlePrompt: fullPrompt,
+      imageUrl,
+      aspectRatio: aspectRatioFor(Number(photoWidth) || 0, Number(photoHeight) || 0),
+      refs,
+      deadlineMs: deadline,
+      log: (message) => console.info(message),
     });
-    if (!submit.ok)
-      return fail(`The design service could not start this design. Please try again.`, 502);
-    const { status_url, response_url } = await submit.json();
-
-    while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 2500));
-      const st = await fetch(status_url, { headers });
-      const sj = await st.json();
-      if (sj.status === "COMPLETED") {
-        const out = await fetch(response_url, { headers });
-        const oj = await out.json();
-        const url = oj?.images?.[0]?.url || oj?.image?.url || oj?.url;
-        const imgW = Number(oj?.images?.[0]?.width) || 0;
-        const imgH = Number(oj?.images?.[0]?.height) || 0;
-        if (!url) {
-          return fail("The design could not be made from this photo. Please try again. Your design count was given back.", 502);
-        }
-        const hotspots =
-          detect === false
-            ? []
-            : await detectHotspots(url, validPicks, key, Date.now() + 35000, imgW, imgH);
-        await finishDesign(reservationId, "completed");
-        return NextResponse.json({ image: url, hotspots, imageWidth: imgW, imageHeight: imgH, usage: reservation.usage });
-      }
-      if (sj.status === "FAILED")
-        return fail("The design could not be made from this photo. Please try again. Your design count was given back.", 502);
-    }
-    return fail("The design took too long. Please try again. Your design count was given back.", 504);
-  } catch {
+    const hotspots =
+      detect === false
+        ? []
+        : await detectHotspots(outcome.imageUrl, validPicks, key, Date.now() + 35000, outcome.width, outcome.height);
+    await finishDesign(reservationId, "completed");
+    return NextResponse.json({
+      image: outcome.imageUrl,
+      hotspots,
+      imageWidth: outcome.width,
+      imageHeight: outcome.height,
+      usage: reservation.usage,
+      renderMode: outcome.mode,
+      referenceCount: outcome.referenceCount,
+    });
+  } catch (err) {
+    if (err instanceof RenderServiceError) return fail(err.message, err.status);
     return fail("Could not reach the design service. Please try again. Your design count was given back.", 502);
   }
 }
