@@ -38,7 +38,11 @@ export async function POST(req: NextRequest) {
       price: p.price,
       currency: p.currency,
       retailer: p.retailer,
-      image: p.image,
+      // Product photos are served from our own site. The catalogue image
+      // links are signed retailer CDN links that expire, which left the
+      // buy panel with broken photos. The local copy is named by product
+      // id and the address is absolute so the Android app loads it too.
+      image: `https://picturemyroom.com/products/${p.id}.jpg`,
       url: p.url,
       look: p.look,
       colour: p.colour,
