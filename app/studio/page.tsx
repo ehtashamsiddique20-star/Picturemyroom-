@@ -218,6 +218,9 @@ export default function Studio() {
   // separate means a failed switch never relabels the design they see.
   const [resultStyle, setResultStyle] = useState<string | null>(null);
   const [pendingStyle, setPendingStyle] = useState<string | null>(null);
+  const [photoDims, setPhotoDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [marking, setMarking] = useState(false);
+  const [markFailed, setMarkFailed] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -237,7 +240,39 @@ export default function Studio() {
     const f = e.target.files?.[0];
     if (!f) return;
     const url = await shrinkPhoto(f);
-    if (url) { setPhoto(url); setResult(null); setResultStyle(null); setError(null); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); setPlanPicks({}); setForcedPicks({}); }
+    if (url) {
+      const probe = new Image();
+      probe.onload = () => setPhotoDims({ w: probe.naturalWidth, h: probe.naturalHeight });
+      probe.src = url;
+      setPhoto(url); setResult(null); setResultStyle(null); setError(null); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); setPlanPicks({}); setForcedPicks({}); }
+  }
+
+  // Marking numbers is a separate step after the design arrives, with
+  // its own time budget. It never uses a design from the allowance, so
+  // it can be retried freely if numbers are missing.
+  async function markNumbers(image: string, picks: PlanPick[], w: number, h: number) {
+    if (!picks.length) return;
+    setMarking(true);
+    setMarkFailed(false);
+    try {
+      const res = await fetch("/api/detect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl: image, picks, imageWidth: w, imageHeight: h }),
+      });
+      const data = await res.json().catch(() => null);
+      const hs: Hotspot[] = Array.isArray(data?.hotspots) ? data.hotspots : [];
+      if (hs.length) {
+        setHotspots(hs);
+        setPiece(hs[0].piece);
+      } else {
+        setMarkFailed(true);
+      }
+    } catch {
+      setMarkFailed(true);
+    } finally {
+      setMarking(false);
+    }
   }
 
   // Load real products that look like the pictured piece. When the tap came
@@ -322,22 +357,20 @@ export default function Studio() {
             `, so keep the furniture proportions realistic for that size. `
           : "";
       const prompt =
-        `Transform this ${roomType.toLowerCase()} into a ${effectiveStyle} ${roomType.toLowerCase()}. First remove ALL existing furniture, ` +
-        `wall art, decor and clutter. Keep only the architecture unchanged: same walls, ` +
-        `windows, doors, floor, ceiling and camera angle. Then furnish the empty room ` +
-        `with brand-new ${effectiveStyle} furniture and decor, styled completely in the ${effectiveStyle} ` +
-        `look, with a total furnishing cost around $${budget} ${currency}. ` +
+        `Edit this exact photo of this exact ${roomType.toLowerCase()}. Keep the same room, the same walls, ` +
+        `windows, doors, ceiling, floor outline, camera angle, perspective and light direction. ` +
+        `Replace the movable furniture and decor with ${effectiveStyle} pieces, and change only the wall colour and finish, ` +
+        `the floor finish and the curtains on the existing windows. Do not move or resize any window or door, ` +
+        `do not change the room shape and do not show a different room. ` +
+        `Total furnishing cost around $${budget} ${currency}. ` +
         dims +
         (notes.trim() ? `About this room and what the owner wants: ${notes.trim()}. ` : "") +
         (keep.trim() ? `Keep these existing items exactly as they are, unchanged: ${keep.trim()}. ` : "") +
         (remove.trim() ? `Remove these items completely, they must not appear: ${remove.trim()}. ` : "") +
         (colours.trim() ? `Colour preferences: ${colours.trim()}. ` : "") +
         (smallRoom ? `This is a small room / rental: choose space-saving, multi-use pieces, and make no permanent changes. ` : "") +
-        `Finish every part of the room like a complete interior-design project: decorate ` +
-        `empty walls with artwork, a mirror or shelves in the style, with no wall left bare ` +
-        `and plain, and add lighting, cushions, textiles and a plant so the room looks ` +
-        `finished and lived-in. Bright natural light, photorealistic interior-design ` +
-        `magazine photo.`;
+        `Finish the room completely in the ${effectiveStyle} look with artwork, lighting, cushions, textiles and a plant, ` +
+        `in the same natural light as the photo. Photorealistic, same viewpoint as the uploaded photo.`;
       let picks: PlanPick[] = [];
       try {
         const planRes = await fetch("/api/plan", {
@@ -368,7 +401,7 @@ export default function Studio() {
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle, roomType, budget, currency }),
+        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle, roomType, budget, currency, photoWidth: photoDims.w, photoHeight: photoDims.h, detect: false }),
       });
       // Read as text first: some failures (e.g. photo too large) come back as
       // plain text, and parsing them as JSON is what produced the old
@@ -394,6 +427,7 @@ export default function Studio() {
       const hs: Hotspot[] = Array.isArray(data.hotspots) ? data.hotspots : [];
       setHotspots(hs);
       if (hs.length) setPiece(hs[0].piece);
+      markNumbers(data.image, picks, Number(data.imageWidth) || 0, Number(data.imageHeight) || 0);
       if (forced) {
         // Show the forced product first for its piece in the buy panel.
         setPiece(forced.piece);
@@ -642,8 +676,10 @@ export default function Studio() {
                       left: `${h.x}%`,
                       top: `${h.y}%`,
                       transform: "translate(-50%, -50%)",
-                      width: 34,
-                      height: 34,
+                      width: 42,
+                      height: 42,
+                      padding: 0,
+                      lineHeight: 1,
                       borderRadius: "50%",
                       border: "2px solid #ffffff",
                       background: "linear-gradient(150deg, #c8742a, #96500f)",
@@ -652,7 +688,7 @@ export default function Studio() {
                       fontSize: 16,
                       cursor: "pointer",
                       boxShadow: "0 4px 14px rgba(11,16,32,.35)",
-                      zIndex: 2,
+                      zIndex: 5,
                     }}
                   >
                     {h.n}
@@ -661,9 +697,24 @@ export default function Studio() {
               </div>
               <figcaption>
                 After: {resultStyle ?? style}. Shop {shoppingPieces.length} pieces, numbers 1 to {shoppingPieces.length}.
-                {locatedCount === shoppingPieces.length
-                  ? " Every number is on the picture and in the list below."
-                  : ` ${locatedCount} of ${shoppingPieces.length} numbers are marked on the picture. Every piece keeps its number in the list below.`}
+                {marking
+                  ? " Marking the numbers on your picture now."
+                  : locatedCount === shoppingPieces.length
+                    ? " Every number is on the picture and in the list below. Tap a number to shop that exact piece."
+                    : ` ${locatedCount} of ${shoppingPieces.length} numbers are marked on the picture. Every piece keeps its number in the list below.`}
+                {!marking && locatedCount < shoppingPieces.length && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      onClick={() => result && markNumbers(result, Object.values(planPicks), 0, 0)}
+                      style={{ fontWeight: 800, color: "#96500f", background: "none", border: "none", textDecoration: "underline", cursor: "pointer", fontSize: 16, padding: 6 }}
+                    >
+                      Mark numbers again, free
+                    </button>
+                    {markFailed ? " Marking did not finish. Tap to try again. It never uses a design." : ""}
+                  </>
+                )}
               </figcaption>
             </figure>
           </div>
