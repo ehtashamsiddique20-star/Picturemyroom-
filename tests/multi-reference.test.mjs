@@ -4,9 +4,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
+  MAX_MULTI_ROOM_DATA_URI,
   MAX_PRODUCT_REFERENCES,
   buildMultiPayload,
   buildSinglePayload,
+  multiInputsUsable,
   productImageUrl,
   referencePrompt,
   selectProductReferences,
@@ -136,15 +138,84 @@ const baseOpts = {
   assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 2);
 }
 
-// Multi accepted then FAILED: no second paid render.
+// Tash screenshot, 2026-12-27: multi accepted then FAILED with a data
+// URI room photo. It must fall back to single and succeed, counted once
+// by the caller reservation, with the failure stage logged.
 {
+  const logs = [];
   const { fetchFn, calls } = mockFal([
     { json: { status_url: "https://queue.fal.run/status/3", response_url: "https://queue.fal.run/result/3" } },
+    { json: { status: "FAILED", detail: "image_urls could not be read" } },
+    { json: { status_url: "https://queue.fal.run/status/3b", response_url: "https://queue.fal.run/result/3b" } },
+    { json: { status: "COMPLETED" } },
+    { json: { images: [{ url: "https://fal.media/recovered.jpg", width: 1024, height: 768 }] } },
+  ]);
+  const out = await submitRender({ ...baseOpts, fetchFn, log: (m) => logs.push(m) });
+  assert.equal(out.mode, "single");
+  assert.equal(out.fallback, true);
+  assert.equal(out.imageUrl, "https://fal.media/recovered.jpg");
+  assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 2);
+  assert.ok(calls[2].url.endsWith("/fal-ai/flux-pro/kontext"));
+  assert.equal(calls[2].body.image_url, "data:image/jpeg;base64,ROOM");
+  assert.ok(logs.some((l) => l.includes("mode=multi stage=poll status=FAILED")));
+  assert.ok(!logs.join(" ").includes("base64,ROOM"), "photo data never logged");
+}
+
+// Multi completed with no image also falls back. Both failing gives an
+// honest final error with no false count claim.
+{
+  const { fetchFn } = mockFal([
+    { json: { status_url: "https://queue.fal.run/status/3c", response_url: "https://queue.fal.run/result/3c" } },
+    { json: { status: "COMPLETED" } },
+    { json: { images: [] } },
+    { json: { status_url: "https://queue.fal.run/status/3d", response_url: "https://queue.fal.run/result/3d" } },
     { json: { status: "FAILED" } },
   ]);
-  await assert.rejects(() => submitRender({ ...baseOpts, fetchFn }), /could not be made/);
-  assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 1);
+  await assert.rejects(
+    () => submitRender({ ...baseOpts, fetchFn }),
+    (err) => {
+      assert.ok(err.message.includes("could not finish this design"));
+      assert.ok(!err.message.includes("count was given back"), "route adds that only after confirmed release");
+      assert.ok(!err.message.includes("Sign in"));
+      return true;
+    }
+  );
 }
+
+// Multi timeout falls back inside the overall deadline.
+{
+  let clock = 1000000;
+  const { fetchFn, calls } = mockFal([
+    { json: { status_url: "https://queue.fal.run/status/3e", response_url: "https://queue.fal.run/result/3e" } },
+    { json: { status: "IN_PROGRESS" } },
+    { json: { status: "IN_PROGRESS" } },
+    { json: { status: "IN_PROGRESS" } },
+    { json: { status: "IN_PROGRESS" } },
+    { json: { status_url: "https://queue.fal.run/status/3f", response_url: "https://queue.fal.run/result/3f" } },
+    { json: { status: "COMPLETED" } },
+    { json: { images: [{ url: "https://fal.media/after-timeout.jpg", width: 800, height: 600 }] } },
+  ]);
+  const out = await submitRender({
+    ...baseOpts,
+    fetchFn,
+    deadlineMs: clock + 20000,
+    now: () => clock,
+    sleep: async (ms) => { clock += ms; },
+  });
+  assert.equal(out.fallback, true);
+  assert.equal(out.imageUrl, "https://fal.media/after-timeout.jpg");
+  assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 2);
+}
+
+// Input normalisation: normal data URI room is usable, a huge one goes
+// straight to the proven single endpoint, forged refs never qualify.
+assert.equal(multiInputsUsable("data:image/jpeg;base64,ROOM", refs), true);
+assert.equal(
+  multiInputsUsable(`data:image/jpeg;base64,${"A".repeat(MAX_MULTI_ROOM_DATA_URI)}`, refs),
+  false
+);
+assert.equal(multiInputsUsable("https://example.com/room.jpg", refs), true);
+assert.equal(multiInputsUsable("data:image/jpeg;base64,ROOM", []), false);
 
 // No references: straight to single, never multi.
 {
@@ -169,3 +240,22 @@ assert.ok(route.includes("singlePrompt: fullPrompt"));
 assert.ok(route.includes("roomPreservationPrompt()"), "room preservation kept");
 
 console.log("multi-reference tests passed");
+
+// Header auth state and Studio error copy, Tash screenshots 2026-12-27.
+const header = readFileSync(new URL("../app/Header.tsx", import.meta.url), "utf8");
+assert.ok(header.includes("onAuthStateChange"), "header follows magic link and sign out");
+assert.ok(header.includes("getSession"), "header reads the real session");
+assert.ok(header.includes('owner ? "Owner" : "Account"'), "signed in label is Owner or Account");
+assert.ok(header.includes("Sign out"), "signed in header offers sign out");
+assert.ok(header.includes("nav-auth-placeholder"), "no wrong Sign in flash while session loads");
+assert.ok(
+  header.indexOf('authState === "unknown"') < header.indexOf(">Sign in</a>"),
+  "Sign in only renders after the session is known signed out"
+);
+const studio = readFileSync(new URL("../app/studio/page.tsx", import.meta.url), "utf8");
+assert.ok(
+  studio.includes("{!usage?.signedIn ? <> <a href=\"/login\">Sign in</a>"),
+  "design error hides Sign in for signed in and owner visitors"
+);
+const guardrails = readFileSync(new URL("../app/guardrails.ts", import.meta.url), "utf8");
+assert.ok(guardrails.includes("Promise<boolean>"), "reservation release is confirmed before claiming it");

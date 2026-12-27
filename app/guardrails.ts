@@ -405,13 +405,25 @@ export async function reserveDesign(
   return { ok: true, reservationId: String(data.reservation_id), usage };
 }
 
-export async function finishDesign(reservationId: string, status: "completed" | "released") {
+// Returns true only when the reservation state change is confirmed, so
+// callers never tell a visitor their design count was given back
+// unless the release actually landed. A stale reserved row also stops
+// counting after ten minutes in the usage queries.
+export async function finishDesign(
+  reservationId: string,
+  status: "completed" | "released"
+): Promise<boolean> {
   const sb = serviceClient();
-  if (!sb || !reservationId) return;
-  await sb.rpc("finish_design_reservation", {
+  if (!sb || !reservationId) return false;
+  const { error } = await sb.rpc("finish_design_reservation", {
     p_reservation_id: reservationId,
     p_status: status,
   });
+  if (error) {
+    console.warn(`[guardrails] finish_design_reservation ${status} failed: ${error.message}`);
+    return false;
+  }
+  return true;
 }
 
 export async function getUsage(req: NextRequest): Promise<UsageInfo | null> {
