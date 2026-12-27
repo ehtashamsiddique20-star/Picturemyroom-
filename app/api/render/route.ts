@@ -11,6 +11,7 @@ import {
 } from "../../shop-logic";
 import { finishDesign, reserveDesign } from "../../guardrails";
 import { styleDefinition, stylePrompt, transformationPrompt } from "../../style-definitions";
+import catalogue from "../../../data/products.json";
 
 // Allow up to 60s: the render poll below caps at ~55s.
 export const maxDuration = 60;
@@ -149,19 +150,35 @@ export async function POST(req: NextRequest) {
   // colour, material and shape traits and a placement rule, so the
   // pictured item matches the product the tap will open. Exactly one of
   // each planned piece is requested, with no extra competing pieces.
-  const cleanText = (v: any, max: number) =>
-    typeof v === "string" && v.length <= max ? v : undefined;
+  // Picks are checked against the real catalogue on the server. A pick
+  // whose product id is not in the catalogue, or whose piece does not
+  // match that product, is dropped, and the name, look and colour always
+  // come from the catalogue record. That way a numbered dot can only
+  // ever open a real planned product, never an invented one, and each
+  // piece appears once.
+  const catalogueById = new Map(
+    (catalogue as any[]).map((p) => [String(p.id), p])
+  );
+  const seenPieces = new Set<string>();
   const validPicks: PlanPickInput[] = Array.isArray(picks)
     ? picks
         .filter((p: any) => p && typeof p.piece === "string" && PIECE_ORDER.includes(p.piece))
+        .map((p: any): PlanPickInput | null => {
+          const product =
+            typeof p.productId === "string" ? catalogueById.get(p.productId) : undefined;
+          if (!product || product.piece !== p.piece) return null;
+          if (seenPieces.has(p.piece)) return null;
+          seenPieces.add(p.piece);
+          return {
+            piece: product.piece,
+            productId: String(product.id),
+            name: product.name,
+            look: product.look,
+            colour: product.colour,
+          };
+        })
+        .filter((p): p is PlanPickInput => p !== null)
         .slice(0, PIECE_ORDER.length)
-        .map((p: any) => ({
-          piece: p.piece,
-          productId: cleanText(p.productId, 80),
-          name: cleanText(p.name, 160),
-          look: cleanText(p.look, 240),
-          colour: cleanText(p.colour, 60),
-        }))
     : [];
   let fullPrompt = prompt;
   // Strong style identity, added on the server so every client gets it.
