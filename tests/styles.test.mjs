@@ -95,7 +95,7 @@ for (const budget of [500, 1000, 2000, 5000]) {
   assert.notEqual(sofaColour("South Asian"), sofaColour("Scandinavian"));
   const lampColour = (style) => choosePlanPicks(products, style, 5000).get("Floor lamp")?.colour;
   assert.equal(lampColour("Warm Minimalist"), "cream");
-  assert.equal(lampColour("Modern"), "gold");
+  assert.equal(lampColour("Modern"), "black"); // gold lamp was a dead Lowe's listing, now unavailable
   // A green sofa scores for South Asian and against Scandinavian.
   const greenSofa = products.find((p) => p.piece === "Sofa" && p.colour === "green");
   assert.ok(scoreProductForStyle(greenSofa, "South Asian") > scoreProductForStyle(greenSofa, "Scandinavian"));
