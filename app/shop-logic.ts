@@ -23,7 +23,16 @@ export type CatalogueProduct = {
   colour: string;
   look: string;
   checked: string;
+  available?: boolean;
 };
+
+// Confirmed dead, discontinued or out of stock products stay in the
+// catalogue record for history, but they must never be planned, drawn
+// around or recommended. Only an explicit false removes a product, so
+// older records without the field remain usable.
+export function isAvailable(product: { available?: boolean }): boolean {
+  return product.available !== false;
+}
 
 export type PlanPickInput = {
   piece: string;
@@ -355,9 +364,16 @@ export function rankMatches(
   products: CatalogueProduct[],
   input: { piece?: string; style?: string; colour?: string | null; pickId?: string }
 ): MatchResult {
-  const pick = input.pickId ? products.find((p) => p.id === input.pickId) || null : null;
-  const piece = pick ? pick.piece : input.piece || "";
-  const wanted = products.filter((p) => p.piece === piece);
+  const availableProducts = products.filter(isAvailable);
+  const namedPick = input.pickId
+    ? products.find((p) => p.id === input.pickId) || null
+    : null;
+  // An unavailable planned product is never shown as buyable. Its piece
+  // still decides the category, and available alternatives are labelled
+  // honestly as closest or similar, never as the exact design piece.
+  const pick = namedPick && isAvailable(namedPick) ? namedPick : null;
+  const piece = namedPick ? namedPick.piece : input.piece || "";
+  const wanted = availableProducts.filter((p) => p.piece === piece);
   if (!wanted.length) return { piece, products: [] };
 
   const pickHex = pick ? COLOUR_HEX[(pick.colour || "").toLowerCase()] : undefined;

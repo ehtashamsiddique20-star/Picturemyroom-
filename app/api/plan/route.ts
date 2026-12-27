@@ -23,6 +23,7 @@ type Product = {
   colour: string;
   look: string;
   checked: string;
+  available?: boolean;
 };
 
 const PRODUCTS = catalogue as Product[];

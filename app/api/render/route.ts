@@ -151,13 +151,16 @@ export async function POST(req: NextRequest) {
   // pictured item matches the product the tap will open. Exactly one of
   // each planned piece is requested, with no extra competing pieces.
   // Picks are checked against the real catalogue on the server. A pick
-  // whose product id is not in the catalogue, or whose piece does not
-  // match that product, is dropped, and the name, look and colour always
-  // come from the catalogue record. That way a numbered dot can only
-  // ever open a real planned product, never an invented one, and each
-  // piece appears once.
+  // whose product id is not in the catalogue, whose piece does not
+  // match that product, or which is confirmed unavailable, is dropped,
+  // and the name, look and colour always come from the catalogue
+  // record. That way a numbered dot can only ever open a real planned
+  // product that can still be bought, never an invented or dead one,
+  // and each piece appears once.
   const catalogueById = new Map(
-    (catalogue as any[]).map((p) => [String(p.id), p])
+    (catalogue as any[])
+      .filter((p) => p.available !== false)
+      .map((p) => [String(p.id), p])
   );
   const seenPieces = new Set<string>();
   const validPicks: PlanPickInput[] = Array.isArray(picks)
