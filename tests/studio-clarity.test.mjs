@@ -72,6 +72,33 @@ assert.ok(!studio.includes("Quick design for free"));
   assert.equal(planned.length, 4);
 }
 
+// Numbering regression, 2026-12-27 audit: bedroom and dining plans list
+// pieces in a different order than the shopping list. Dots must still
+// carry the shopping list number for their piece.
+{
+  const planned = roomPieces("Bedroom");
+  const list = ["Sofa", "Armchair", "Coffee table", "Side table", "Rug", "Floor lamp", "Wall art", "Curtains"].filter((pc) => planned.includes(pc));
+  const boxes = {
+    Armchair: [65, 45, 18, 30], "Side table": [80, 55, 10, 18], Rug: [10, 75, 70, 20],
+    "Floor lamp": [88, 20, 7, 55], "Wall art": [35, 10, 25, 25], Curtains: [2, 5, 15, 70],
+  };
+  const hotspots = selectHotspots(
+    planned.map((piece) => ({ piece, productId: `id-${piece}`, bx: boxes[piece][0], by: boxes[piece][1], bw: boxes[piece][2], bh: boxes[piece][3], score: 4 })),
+    planned
+  );
+  for (const h of hotspots) assert.equal(list[h.n - 1], h.piece, `dot ${h.n} is ${h.piece}, list says ${list[h.n - 1]}`);
+  assert.deepEqual(hotspots.map((h) => h.n), list.map((_, i) => i + 1));
+}
+
+// Product photos come from our own site, not expiring signed CDN links.
+{
+  const matchRoute = read("app/api/match/route.ts");
+  assert.ok(matchRoute.includes("https://picturemyroom.com/products/${p.id}.jpg"));
+  assert.ok(!matchRoute.includes("image: p.image"));
+  const renderRoute = read("app/api/render/route.ts");
+  assert.ok(renderRoute.includes("catalogueById"), "render picks must be checked against the catalogue");
+}
+
 // Detection recall: several phrases per piece, specific first.
 {
   const phrases = detectionPhrases({ piece: "Sofa", colour: "green", look: "green velvet curved sofa" });
