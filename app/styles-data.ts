@@ -44,7 +44,7 @@ export const STYLES: StylePage[] = [
       "Save on side tables and wall art. Simple second hand wood pieces often fit this style perfectly.",
       "Set one total budget in PictureMyRoom, such as $500, $1,000 or $2,000, and the plan stays inside that ceiling.",
     ],
-    how: "Upload your room photo, choose Warm Minimalist in the Studio and set your total budget. PictureMyRoom redesigns your actual room, keeping the walls, windows and layout. Tap any numbered item to see the closest real product first, with similar alternatives clearly labelled after it.",
+    how: "Upload your room photo, choose Warm Minimalist in the Studio and set your total budget. PictureMyRoom redesigns your actual room, keeping the walls, windows and layout. Tap any numbered item to see the exact product in your design first, with similar alternatives clearly labelled after it.",
     faqs: [
       { q: "Is warm minimalist good for a small living room?", a: "Yes. Light colours, low furniture and clear floor space make a small room feel larger. Keep a clear walking path and let the rug sit under the front legs of the sofa." },
       { q: "Can I keep my current sofa in a warm minimalist redesign?", a: "Yes. Tell PictureMyRoom what to keep and the redesign works around it. Your first 5 designs are free with no account." },
@@ -72,7 +72,7 @@ export const STYLES: StylePage[] = [
       "One good patterned rug carries the style further than several small decorative pieces.",
       "Second hand wood furniture often suits this style well and keeps the total inside your budget.",
     ],
-    how: "Upload your room photo, choose South Asian in the Studio and set your budget. PictureMyRoom keeps your real walls, windows and layout, then builds the design around real products. Tap a numbered item to see the closest match first and honest alternatives after it.",
+    how: "Upload your room photo, choose South Asian in the Studio and set your budget. PictureMyRoom keeps your real walls, windows and layout, then builds the design around real products. Tap a numbered item to see the exact product in your design first and honest alternatives after it.",
     faqs: [
       { q: "How do I use rich colour without making the room feel dark?", a: "Keep one large surface calm, such as the sofa or the walls. Then layer colour in the rug, cushions and art. Good warm lighting in the corners keeps the room bright." },
       { q: "Does South Asian style work in a rental home?", a: "Yes. Cushions, rugs, curtains, lamps and art carry the style without paint or permanent changes. Tell PictureMyRoom your room is a rental and keep the pieces you own." },
@@ -100,7 +100,7 @@ export const STYLES: StylePage[] = [
       "Flat pack storage with clean fronts gives the modern look at a fair price.",
       "Set your total budget first. PictureMyRoom plans the whole room inside that ceiling.",
     ],
-    how: "Upload a photo, choose Modern in the Studio and set your budget. Your room keeps its real shape while the furniture, colours and lighting change. Tap any numbered piece to shop the closest real match first.",
+    how: "Upload a photo, choose Modern in the Studio and set your budget. Your room keeps its real shape while the furniture, colours and lighting change. Tap any numbered piece to shop the exact product in your design first.",
     faqs: [
       { q: "What is the difference between modern and minimalist design?", a: "Modern design uses clean lines and open space but still allows comfort and one accent colour. Minimalist design goes further and removes almost everything that is not needed." },
       { q: "Is modern style good for families with children?", a: "Yes, with the right fabric. Choose a washable or stain resistant sofa cover, rounded table edges and closed storage for toys." },
@@ -156,7 +156,7 @@ export const STYLES: StylePage[] = [
       "Spend on the rug and seating comfort. Save on decor by collecting slowly.",
       "Tell PictureMyRoom your total budget and it will present options that fit, including labelled second hand finds at lower budgets.",
     ],
-    how: "Upload your room photo, choose Boho in the Studio and set your budget. See your real room layered and relaxed, then tap any numbered item to shop the closest real product first.",
+    how: "Upload your room photo, choose Boho in the Studio and set your budget. See your real room layered and relaxed, then tap any numbered item to shop the exact product in your design first.",
     faqs: [
       { q: "How do I keep boho style from looking messy?", a: "Repeat a few colours across the room and give every object a home. Layered is good. Random piles are not. Baskets and closed storage keep the calm." },
       { q: "Is boho style good for renters?", a: "Yes. Rugs, textiles, plants and freestanding furniture carry the style with no permanent changes to the home." },
@@ -240,7 +240,7 @@ export const STYLES: StylePage[] = [
       "Pale washable covers refresh existing seating without buying a new sofa.",
       "Set your total budget in PictureMyRoom and the room plan stays inside it, with real prices shown.",
     ],
-    how: "Upload a photo, choose Coastal in the Studio and set your budget. See your real room bright and relaxed, then tap any numbered item to shop the closest real match first.",
+    how: "Upload a photo, choose Coastal in the Studio and set your budget. See your real room bright and relaxed, then tap any numbered item to shop the exact product in your design first.",
     faqs: [
       { q: "How do I get coastal style without beach themed decor?", a: "Use colour and texture instead of objects. Sand, white, soft blue, jute and linen give the feeling without signs or shells." },
       { q: "Is coastal style practical with children and pets?", a: "Yes, with washable pale covers and a rug that hides everyday marks. Natural fibres are forgiving in busy homes." },

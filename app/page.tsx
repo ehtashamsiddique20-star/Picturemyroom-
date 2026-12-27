@@ -25,7 +25,7 @@ const FAQS = [
   },
   {
     q: "Will the furniture in my design be real?",
-    a: "Yes. Designs are built around real products from real retailers. Tap a numbered item and the closest match comes first, with similar alternatives clearly labelled after it. Every price and Buy link in your own design is real.",
+    a: "Yes. Designs are built around real products from real retailers. Tap a numbered item and the exact product your design was built around comes first, with similar alternatives clearly labelled after it. Every price and Buy link in your own design is real.",
   },
   {
     q: "Can I keep furniture I already own?",
@@ -51,7 +51,7 @@ const howToJsonLd = {
     { "@type": "HowToStep", position: 1, name: "Take a photo of your room", text: "Take a photo of your room or upload one you already have." },
     { "@type": "HowToStep", position: 2, name: "Pick a style and set your budget", text: "Choose an interior design style and set one total budget for the whole room." },
     { "@type": "HowToStep", position: 3, name: "See your new room", text: "See your redesigned room with a before and after view. Your walls, windows and layout stay the same." },
-    { "@type": "HowToStep", position: 4, name: "Tap any item to shop it", text: "Tap a numbered item to see the closest real product first, its price and the store that sells it." },
+    { "@type": "HowToStep", position: 4, name: "Tap any item to shop it", text: "Tap a numbered item to see the exact product in your design first, its price and the store that sells it." },
   ],
 };
 
@@ -95,7 +95,7 @@ export default function Home() {
           </div>
           <div className="mini-card">
             <strong>Exact item first</strong>
-            <p>Tap a number on your design. The closest real product comes first, then labelled alternatives.</p>
+            <p>Tap a number on your design. The exact product in your design comes first, then labelled alternatives.</p>
           </div>
         </div>
       </section>
@@ -118,7 +118,7 @@ export default function Home() {
         </div>
         <div className="grid">
           <div className="card"><div className="icon">5</div><h3>Free to start</h3><p>5 free trial designs with no account, then 2 designs a week with a free account. No card and no watermark.</p></div>
-          <div className="card"><div className="icon">✓</div><h3>Honest product matching</h3><p>The closest real item from your picture comes first. When there is no exact match, alternatives are clearly labelled.</p></div>
+          <div className="card"><div className="icon">✓</div><h3>Honest product matching</h3><p>The exact product your design was built around comes first. Similar alternatives after it are clearly labelled as alternatives.</p></div>
           <div className="card"><div className="icon">$</div><h3>Your budget is the ceiling</h3><p>Pick a budget and the room plan stays inside it. There are always options that fit.</p></div>
           <div className="card"><div className="icon">♥</div><h3>Keep what you love</h3><p>Redesign around the furniture you already own, inside your real room.</p></div>
           <div className="card"><div className="icon">⚡</div><h3>Fast by design</h3><p>Your first design arrives in seconds, without the long waits other apps are known for.</p></div>

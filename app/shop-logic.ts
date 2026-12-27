@@ -287,8 +287,12 @@ export function selectHotspots(
     const i = PIECE_ORDER.indexOf(piece);
     return i === -1 ? PIECE_ORDER.length : i;
   };
+  // Numbers always follow the fixed piece order, whatever order the
+  // plan arrived in. Bedroom and dining plans list pieces in a different
+  // order, and numbering dots in plan order made picture numbers differ
+  // from the shopping list numbers, which use the fixed order.
   const plannedOrder = plannedPieces.length
-    ? plannedPieces
+    ? Array.from(new Set(plannedPieces)).sort((a, b) => order(a) - order(b))
     : [...kept].sort((a, b) => order(a.piece) - order(b.piece)).map((c) => c.piece);
   const numberFor = (piece: string) => {
     const i = plannedOrder.indexOf(piece);

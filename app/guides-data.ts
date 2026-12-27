@@ -115,7 +115,7 @@ export const GUIDES: Guide[] = [
         heading: "Plan the whole room before spending",
         paragraphs: [
           "PictureMyRoom is built around this idea. Enter your total, such as $500, $1,000 or $2,000, and the design is planned to stay inside that ceiling.",
-          "Tap any numbered item to see the closest real product first, with similar alternatives labelled after it. Prices are real, so you can decide with full information.",
+          "Tap any numbered item to see the exact product in your design first, with similar alternatives labelled after it. Prices are real, so you can decide with full information.",
         ],
       },
     ],
