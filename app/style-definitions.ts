@@ -41,7 +41,7 @@ export const STYLE_DEFINITIONS: Record<string, StyleDefinition> = {
     decor: "an arched wall niche or arch mirror, handmade pottery, dried pampas stems and terracotta pots",
     avoid: "stark black and white contrast, chrome, glass tables, jewel colours, busy patterns and clutter",
     colours: ["cream", "beige", "ivory", "white", "natural", "brown", "taupe"],
-    avoidColours: ["black", "silver", "burgundy", "turquoise", "blue"],
+    avoidColours: ["black", "silver", "burgundy", "turquoise", "blue", "green"],
     tagWeights: { "Warm Minimalist": 60, Scandinavian: 25, "Modern Minimalist": 10 },
     keywords: ["linen", "boucle", "oak", "cream", "beige", "woven", "natural"],
   },
@@ -69,7 +69,7 @@ export const STYLE_DEFINITIONS: Record<string, StyleDefinition> = {
     decor: "one large geometric or cityscape artwork and minimal sculptural objects",
     avoid: "rustic wood, floral patterns, beige farmhouse tones, rattan and shabby finishes",
     colours: ["black", "grey", "white", "silver", "blue", "orange"],
-    avoidColours: ["beige", "cream", "natural", "taupe"],
+    avoidColours: ["beige", "cream", "natural", "taupe", "green"],
     tagWeights: { Contemporary: 45, "Modern Minimalist": 35, Luxury: 15 },
     keywords: ["glass", "metal", "leather", "geometric", "black", "modern", "arc"],
   },
@@ -83,7 +83,7 @@ export const STYLE_DEFINITIONS: Record<string, StyleDefinition> = {
     decor: "birch branch in a glass vase, simple pine and fjord artwork, candles for hygge evenings",
     avoid: "dark heavy wood, black metal industrial pieces, jewel colours and ornate carving",
     colours: ["white", "ivory", "grey", "beige", "blue", "natural"],
-    avoidColours: ["black", "burgundy", "gold", "rust"],
+    avoidColours: ["black", "burgundy", "gold", "rust", "green"],
     tagWeights: { Scandinavian: 60, "Warm Minimalist": 20, "Modern Minimalist": 10 },
     keywords: ["scandinavian", "oak", "linen", "boucle", "white", "walnut"],
   },
@@ -97,7 +97,7 @@ export const STYLE_DEFINITIONS: Record<string, StyleDefinition> = {
     decor: "many plants in terracotta pots, woven baskets, macrame and eclectic framed prints",
     avoid: "chrome, glass, stark grey minimalism, sharp corporate lines and matching furniture sets",
     colours: ["rust", "orange", "brown", "beige", "green", "cream", "multicolour"],
-    avoidColours: ["silver", "black", "grey", "white"],
+    avoidColours: ["silver", "black", "grey", "white", "gold"],
     tagWeights: { Traditional: 20, Scandinavian: 15, "Budget-friendly": 10 },
     keywords: ["rattan", "woven", "bohemian", "abstract", "chenille", "wood", "patterned"],
   },
@@ -359,6 +359,7 @@ export type StyleScorableProduct = {
   look: string;
   name: string;
   price: number;
+  available?: boolean;
 };
 
 // How well one real catalogue product fits a style. Exact style tags count
@@ -395,14 +396,16 @@ export const PLAN_PIECES = [
 ];
 
 // Choose one real product per piece for a style within a hard budget
-// ceiling. Pieces are picked in priority order. Each pick is the best
-// style fitting product that still leaves enough money for the cheapest
-// option of every remaining piece, so the total can never pass the
-// budget when the cheapest full set fits. When even the cheapest full
-// set is over budget, a smaller honest plan is built inside budget,
-// highest priority pieces first, best style fit that fits the money left
-// after reserving nothing, preferring cheaper pieces so more of the room
-// is covered.
+// ceiling. This searches combinations instead of picking greedily piece by
+// piece. Greedy picking made styles collapse onto the same cheap pieces
+// whenever a sale price changed, which Tash saw as near identical designs.
+// The search balances piece coverage against total style fit and can
+// never pass the budget. Coverage alone forced every style onto the
+// same cheapest set once dead listings were removed, so a lower priority
+// piece that fights the style can be left out in favour of a sofa,
+// curtain or lamp that truly belongs to that style. Prices are rounded
+// up to whole dollars in the search so the real total always stays
+// inside the ceiling.
 export function choosePlanPicks<T extends StyleScorableProduct>(
   products: T[],
   style: string,
@@ -412,60 +415,104 @@ export function choosePlanPicks<T extends StyleScorableProduct>(
   const pieces = roomPieces(roomType);
   const byPiece = new Map<string, T[]>();
   for (const piece of pieces) {
-    byPiece.set(piece, products.filter((p) => p.piece === piece));
+    // Dead, discontinued and out of stock products are never planned.
+    byPiece.set(
+      piece,
+      products.filter((p) => p.piece === piece && p.available !== false)
+    );
   }
   const ranked = (piece: string) =>
     [...(byPiece.get(piece) || [])].sort(
       (a, b) =>
         scoreProductForStyle(b, style) - scoreProductForStyle(a, style) ||
-        a.price - b.price
+        a.price - b.price ||
+        a.id.localeCompare(b.id)
     );
-  const cheapest = (piece: string) => {
-    const pool = byPiece.get(piece) || [];
-    return pool.length ? Math.min(...pool.map((p) => p.price)) : 0;
-  };
 
   const picks = new Map<string, T>();
-  if (budget === null) {
+  if (budget === null || budget > 20000) {
+    let spent = 0;
     for (const piece of pieces) {
-      const pool = ranked(piece);
-      if (pool.length) picks.set(piece, pool[0]);
+      const pool = ranked(piece).filter(
+        (p) => budget === null || spent + p.price <= budget
+      );
+      if (pool.length) {
+        picks.set(piece, pool[0]);
+        spent += pool[0].price;
+      }
     }
     return picks;
   }
 
-  const cheapestTotal = pieces.reduce((sum, piece) => sum + cheapest(piece), 0);
-  let spent = 0;
-  if (cheapestTotal <= budget) {
-    pieces.forEach((piece, index) => {
-      const reserve = pieces.slice(index + 1).reduce(
-        (sum, later) => sum + cheapest(later),
-        0
-      );
-      const affordable = ranked(piece).filter(
-        (p) => spent + p.price + reserve <= budget
-      );
-      const pick = affordable[0] || ranked(piece)[ranked(piece).length - 1];
-      if (pick) {
-        picks.set(piece, pick);
-        spent += pick.price;
+  // Candidate pool per piece: best style fits plus the cheapest options,
+  // so a tight budget can still cover every piece.
+  const pools = pieces.map((piece) => {
+    const all = ranked(piece);
+    const keep = new Map<string, T>();
+    for (const p of all.slice(0, 5)) keep.set(p.id, p);
+    for (const p of [...all].sort((a, b) => a.price - b.price).slice(0, 3)) {
+      keep.set(p.id, p);
+    }
+    return Array.from(keep.values());
+  });
+
+  const cap = Math.floor(budget);
+  type State = { value: number; picks: Map<string, T> };
+  let states = new Map<number, State>([[0, { value: 0, picks: new Map() }]]);
+  const PIECE_PRIORITY: Record<string, number> = {
+    Sofa: 200,
+    Armchair: 130,
+    "Coffee table": 110,
+    "Side table": 90,
+    Rug: 115,
+    "Floor lamp": 90,
+    "Wall art": 80,
+    Curtains: 85,
+  };
+  pieces.forEach((piece, index) => {
+    const priorityBonus = PIECE_PRIORITY[piece] ?? 50;
+    const next = new Map<number, State>();
+    const offer = (cost: number, state: State) => {
+      const existing = next.get(cost);
+      if (!existing || state.value > existing.value) next.set(cost, state);
+    };
+    states.forEach((state, cost) => {
+      offer(cost, state);
+      for (const product of pools[index]) {
+        const nextCost = cost + Math.ceil(product.price);
+        if (nextCost > cap) continue;
+        const nextPicks = new Map(state.picks);
+        nextPicks.set(piece, product);
+        offer(nextCost, {
+          value: state.value + priorityBonus + 2 * scoreProductForStyle(product, style),
+          picks: nextPicks,
+        });
       }
     });
-    return picks;
-  }
+    // Prune dominated states to keep the search small: a state that costs
+    // more and is worth no more than a cheaper state can never win.
+    const sorted = Array.from(next.entries()).sort((a, b) => a[0] - b[0]);
+    states = new Map();
+    let bestValue = -Infinity;
+    for (const [cost, state] of sorted) {
+      if (state.value > bestValue) {
+        states.set(cost, state);
+        bestValue = state.value;
+      }
+    }
+  });
 
-  // Subset mode. The budget cannot cover the cheapest full set, so cover
-  // the highest priority pieces with the best style fit that still fits,
-  // but never spend so much on one piece that nothing is left for the
-  // next priority piece when a cheaper fitting option exists.
-  for (const piece of pieces) {
-    const pool = ranked(piece).filter((p) => spent + p.price <= budget);
-    if (!pool.length) continue;
-    // Best style fit that fits, cheapest on a tie. Choosing the cheapest
-    // near match here made different styles plan around the same pieces.
-    const pick = pool[0];
-    picks.set(piece, pick);
-    spent += pick.price;
-  }
-  return picks;
+  const holder: { best: State | null } = { best: null };
+  let bestCost = Infinity;
+  states.forEach((state, cost) => {
+    if (
+      !holder.best ||
+      state.value > holder.best.value ||
+      (state.value === holder.best.value && cost < bestCost)
+    ) {
+      holder.best = state;
+      bestCost = cost;
+    }
+  });
+  return holder.best ? holder.best.picks : picks;
 }
