@@ -16,7 +16,8 @@ import { finishDesign, reserveDesign } from "../../guardrails";
 import { roomPreservationPrompt, styleDefinition, stylePrompt, transformationPrompt } from "../../style-definitions";
 import catalogue from "../../../data/products.json";
 
-// Allow up to 60s: the render poll below caps at ~55s.
+// Allow up to 120s: multi gets about half the render budget and the
+// single fallback keeps the rest, so one slow failure still succeeds.
 export const maxDuration = 120;
 
 // Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
@@ -25,8 +26,9 @@ export const maxDuration = 120;
 // When planned products exist, the multi reference endpoint receives the
 // room photo plus the hero products' own photos, so the pictured pieces
 // match the products the numbered dots open. If that submit is rejected
-// immediately, before generation, the single image endpoint runs once
-// instead. See app/render-multi.ts for the reference cap and cost notes.
+// for any reason before a successful image, the single image endpoint
+// runs once instead. See app/render-multi.ts for the reference cap and
+// cost notes.
 // NOTE: fal-ai/flux-pro/kontext takes a single "image_url" (NOT "image_urls").
 // Sending the plural field makes fal complete instantly with a validation
 // error and no image. The plural field belongs to the multi endpoint only.
@@ -128,12 +130,20 @@ export async function POST(req: NextRequest) {
   }
   const reservationId = reservation.reservationId;
   const fail = async (error: string, status: number) => {
-    await finishDesign(reservationId, "released");
-    return NextResponse.json({ error, usage: reservation.usage }, { status });
+    const released = await finishDesign(reservationId, "released");
+    // Only claim the count back when the release is confirmed. For the
+    // owner there is no allowance to give back, so say what is true:
+    // no design was counted.
+    const suffix = released
+      ? reservation.usage.owner
+        ? " No design was counted."
+        : " Your design count was given back."
+      : "";
+    return NextResponse.json({ error: `${error}${suffix}`, usage: reservation.usage }, { status });
   };
 
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
-  const deadline = Date.now() + 55000;
+  const deadline = Date.now() + 110000;
   // Product reference photos for the hero pieces, from available
   // catalogue products only. validPicks already passed the catalogue
   // and availability check above, so a dead or invented product can
@@ -170,6 +180,6 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     if (err instanceof RenderServiceError) return fail(err.message, err.status);
-    return fail("Could not reach the design service. Please try again. Your design count was given back.", 502);
+    return fail("Could not reach the design service. Please tap Create again.", 502);
   }
 }
