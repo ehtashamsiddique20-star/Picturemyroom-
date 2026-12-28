@@ -12,10 +12,10 @@
     "currency": "CAD",
     "retailer": "King Living",
     "image": "https://scontent-den2-1.xx.fbcdn.net/v/t45.5328-4/498971004_1477305313631686_4873405051245617758_n.jpg?_nc_cat=110&ccb=1-7&_nc_sid=657aed&_nc_ohc=cP_e-yVAAfIQ7kNvwEGgNtl&_nc_oc=Adq2Slvj1H1fYC__OVz0gGP9rsSXMvig_8pc_dE1MnYmtT10yrb5D2ATRYr0xucbwMo&_nc_zt=23&_nc_ht=scontent-den2-1.xx&_nc_gid=m163viIkZAIYUAA9z9AApw&oh=00_AQWNVjEcgKhtduAMzwD4UKqYmhFkTPyb2mKNLwreTINd7g&oe=6B17B5CF",
-    "url": "http://www.kingliving.ca/zaza-2-5str-std-2flexab-v4",
+    "url": "https://www.kingliving.ca/shop/living/sofas/zaza/zaza-2-5str-std-2flexab-v4",
     "colour": "grey",
     "look": "grey Zaza 2.5 Seater Sofa",
-    "checked": "2026-12-27",
+    "checked": "2026-12-28",
     "available": true
   },
   {
@@ -49,10 +49,10 @@
     "currency": "CAD",
     "retailer": "King Living",
     "image": "https://scontent-den2-1.xx.fbcdn.net/v/t45.5328-4/663984845_794318560414839_3112276975811844896_n.jpg?_nc_cat=106&ccb=1-7&_nc_sid=657aed&_nc_ohc=hqG_iXaQ4qwQ7kNvwGAVjCZ&_nc_oc=Adp36GbGhSHiFqBv3YfhyYwHQPxdif0SAnp0f6_J356Go_AHCeIY_g8isCIiWpttSUQ&_nc_zt=23&_nc_ht=scontent-den2-1.xx&_nc_gid=m163viIkZAIYUAA9z9AApw&oh=00_AQU_7y-2zyR40W5jxwqi8tzHybp9WS0S5q19iL8mREDunA&oe=6B17C845",
-    "url": "http://www.kingliving.ca/oscar-sofa-bed-1600-compact",
+    "url": "https://www.kingliving.ca/shop/living/sofas/oscar-sofa-bed-1900-compact",
     "colour": "grey",
     "look": "grey Oscar 2 Seater Pull Out Sofa Bed",
-    "checked": "2026-12-27",
+    "checked": "2026-12-28",
     "available": true
   },
   {
@@ -147,8 +147,8 @@
     "url": "http://www.kingliving.ca/king-boulevard-armchair",
     "colour": "grey",
     "look": "grey King Boulevard Armchair",
-    "checked": "2026-12-03",
-    "available": true
+    "checked": "2026-12-28",
+    "available": false
   },
   {
     "id": "24006299335730584",
@@ -163,10 +163,10 @@
     "currency": "CAD",
     "retailer": "King Living",
     "image": "https://scontent-den2-1.xx.fbcdn.net/v/t45.5328-4/495161914_4071929449791850_6162212037154903803_n.jpg?_nc_cat=110&ccb=1-7&_nc_sid=657aed&_nc_ohc=y0atxESPaoEQ7kNvwGIbcnM&_nc_oc=Adrlrpp0AaRBJPPiuX7TAOBCD7MizTx1TdrYbTar44__gL6OsJB-AGbsXGoU9dd-NK8&_nc_zt=23&_nc_ht=scontent-den2-1.xx&_nc_gid=KzzfybU1Cqp1fbkTz0T-Yw&oh=00_AQXKNZhnHv2xNXtE54AcCpeQiZ_dBZbPtQRYXGKAkWN8hw&oe=6B17BFEF",
-    "url": "http://www.kingliving.ca/aurocc-swivel-lounge-chair",
+    "url": "https://www.kingliving.ca/shop/living/armchairs-occasional-chairs/aurocc-swivel-lounge-chair",
     "colour": "grey",
     "look": "grey Aura Swivel Armchair",
-    "checked": "2026-12-27",
+    "checked": "2026-12-28",
     "available": true
   },
   {
@@ -257,10 +257,10 @@
     "currency": "CAD",
     "retailer": "King Living",
     "image": "https://scontent-den2-1.xx.fbcdn.net/v/t45.5328-4/495556246_1642678399784338_1840515860131488878_n.jpg?_nc_cat=105&ccb=1-7&_nc_sid=657aed&_nc_ohc=J379jumpZ_IQ7kNvwHzO8Hd&_nc_oc=AdrDy35pcCVwb9LQi1U9IOXD9aecc_I3o4Wc3Fm6JYvjuTEeEbxv0bqDEG41yRQBXXk&_nc_zt=23&_nc_ht=scontent-den2-1.xx&_nc_gid=KzzfybU1Cqp1fbkTz0T-Yw&oh=00_AQXasPPfSBKlql8D0DYWEOZ1E0NSR71-8d8FbMwKby9kqQ&oe=6B17CCF5",
-    "url": "http://www.kingliving.ca/king-boulevard-compact-armchair",
+    "url": "https://www.kingliving.ca/shop/living/armchairs-occasional-chairs/king-boulevard-chair/blvrd-armchr-compact",
     "colour": "grey",
     "look": "grey King Boulevard Armchair",
-    "checked": "2026-12-27",
+    "checked": "2026-12-28",
     "available": true
   },
   {
