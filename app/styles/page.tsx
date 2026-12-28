@@ -38,7 +38,7 @@ export default function StylesIndex() {
         {STYLES.map((s) => (
           <a className="style-card" href={`/styles/${s.slug}`} key={s.slug} aria-label={`${s.name} interior design ideas`}>
             <img src={s.img} alt={s.imgAlt} width={800} height={1000} loading="lazy" decoding="async" />
-            <span className="style-label"><strong>{s.name}</strong><span>{s.note}</span></span>
+            <div className="style-label"><h2>{s.name}</h2><span>{s.note}</span></div>
           </a>
         ))}
       </div>
