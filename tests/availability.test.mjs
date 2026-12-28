@@ -3,8 +3,11 @@
 //
 // Price refresh 2026-12-27 confirmed 24 products dead, discontinued or
 // out of stock: 20 Lowe's Canada, 2 Wayfair dead, 2 Wayfair out of
-// stock. They must never be planned or recommended. Three unverified
-// products stay available with their old checked date.
+// stock. Daily audit 2026-12-28 confirmed the large King Boulevard
+// armchair page is gone with no large variant left in the King Living
+// Canada product sitemap, making 25 unavailable. They must never be
+// planned or recommended. Two unverified products stay available with
+// their old checked date.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isAvailable, rankMatches } from "../app/shop-logic.ts";
@@ -23,9 +26,10 @@ const UNAVAILABLE_IDS = new Set([
   "2284541118302287", "2238612056177597", "2120943208022232",
   "1699017246868544", "4520545134678015", "28833405836259143",
   "29267013396317002", "29851119441146487", "40140142905634291",
+  "24088672924093739",
 ]);
 const UNVERIFIED_AVAILABLE_IDS = [
-  "2001306309971458", "24088672924093739", "9538599612820951",
+  "2001306309971458", "9538599612820951",
 ];
 
 assert.equal(products.length, 56);
@@ -36,8 +40,8 @@ for (const product of products) {
     `${product.id} ${product.name} availability flag is wrong`
   );
 }
-assert.equal(products.filter((p) => p.available === false).length, 24);
-assert.equal(products.filter(isAvailable).length, 32);
+assert.equal(products.filter((p) => p.available === false).length, 25);
+assert.equal(products.filter(isAvailable).length, 31);
 for (const id of UNVERIFIED_AVAILABLE_IDS) {
   const product = products.find((p) => p.id === id);
   assert.ok(product, `unverified product ${id} missing`);
@@ -115,4 +119,4 @@ for (const product of products) {
 assert.ok(read("app/api/render/route.ts").includes("p.available !== false"));
 assert.ok(!read("app/page.tsx").includes("Lowe&rsquo;s"));
 
-console.log("Availability tests passed: 24 unavailable excluded, 32 available, budgets and room types covered.");
+console.log("Availability tests passed: 25 unavailable excluded, 31 available, budgets and room types covered.");
