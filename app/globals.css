@@ -113,7 +113,7 @@ img { max-width: 100%; }
 .style-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s ease; }
 .style-card:hover img { transform: scale(1.06); }
 .style-card .style-label { position: absolute; left: 14px; right: 14px; bottom: 14px; background: rgba(255, 250, 245, 0.94); backdrop-filter: blur(8px); border-radius: 18px; padding: 14px 16px; color: var(--brown); }
-.style-label strong { font-family: var(--serif); font-size: 23px; display: block; line-height: 1.1; }
+.style-label h2 { font-family: var(--serif); font-size: 23px; font-weight: 600; display: block; line-height: 1.1; margin: 0; }
 .style-label span { font-size: 13.5px; color: var(--muted); font-weight: 650; }
 
 /* Dark example band */
