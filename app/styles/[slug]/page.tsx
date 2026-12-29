@@ -39,13 +39,13 @@ export default function StylePage({ params }: { params: { slug: string } }) {
       {style.intro.map((p) => <p key={p.slice(0, 24)}>{p}</p>)}
       <h2>{style.name} colours that work</h2>
       <p>{style.colours}</p>
-      <h2>Key {style.name.toLowerCase()} furniture pieces</h2>
+      <h2>Key {style.name} furniture pieces</h2>
       <ul>
         {style.furniture.map((f) => <li key={f}>{f}</li>)}
       </ul>
       <h2>{style.name} design on a budget</h2>
       {style.budget.map((p) => <p key={p.slice(0, 24)}>{p}</p>)}
-      <h2>How PictureMyRoom does {style.name.toLowerCase()} design</h2>
+      <h2>How PictureMyRoom does {style.name} design</h2>
       <p>{style.how}</p>
       <p>
         Plans stay simple. Your first 5 designs are free with no account, then 2 designs a week with a free account.
