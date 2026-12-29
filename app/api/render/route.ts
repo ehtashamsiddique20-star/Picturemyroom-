@@ -16,8 +16,8 @@ import { finishDesign, reserveDesign } from "../../guardrails";
 import { roomPreservationPrompt, styleDefinition, stylePrompt, transformationPrompt } from "../../style-definitions";
 import catalogue from "../../../data/products.json";
 
-// Allow up to 120s: multi gets about half the render budget and the
-// single fallback keeps the rest, so one slow failure still succeeds.
+// Allow up to 120s: Seedream gets the first share of the render
+// budget, Flux multi the next, single keeps the rest.
 export const maxDuration = 120;
 
 // Redesign a room photo via the owner's fal.ai account (FAL_KEY, server-side only).
@@ -149,13 +149,27 @@ export async function POST(req: NextRequest) {
   // and availability check above, so a dead or invented product can
   // never become a reference image.
   const refs = selectProductReferences(validPicks);
+  // Seedream receives every planned piece reference. Flux multi
+  // fallback receives the five hero references, so its prompt maps
+  // only the images actually sent. Seedream prompt stays focused:
+  // exact product mapping first, then the visitor request, style
+  // identity and surfaces, without repeating guidance three times.
+  const seedreamPrompt = refs.length
+    ? `${referencePrompt(refs)} ${prompt} ` +
+      (styleName
+        ? `${stylePrompt(styleName)} ${transformationPrompt(styleName, roomName, budgetNum, currencyName)} `
+        : "") +
+      `Furnish with exactly these shoppable pieces and no others of their kind. ` +
+      `Final lock: same room, camera, walls, windows and doors as Image 1. Only furniture, decor, wall finish, floor finish and curtains may change.`
+    : fullPrompt;
   const multiPrompt = refs.length
-    ? `${roomPreservationPrompt()} ${referencePrompt(refs)} ${fullPrompt}`
+    ? `${roomPreservationPrompt()} ${referencePrompt(refs.slice(0, 5))} ${fullPrompt}`
     : fullPrompt;
   try {
     const outcome = await submitRender({
       fetchFn: fetch,
       headers,
+      seedreamPrompt,
       multiPrompt,
       singlePrompt: fullPrompt,
       imageUrl,

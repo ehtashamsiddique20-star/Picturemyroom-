@@ -7,7 +7,9 @@ import {
   MAX_MULTI_ROOM_DATA_URI,
   MAX_PRODUCT_REFERENCES,
   buildMultiPayload,
+  buildSeedreamPayload,
   buildSinglePayload,
+  seedreamImageSize,
   multiInputsUsable,
   productImageUrl,
   referencePrompt,
@@ -26,13 +28,14 @@ const picks = [
   { piece: "Side table", productId: "888", name: "Gold Table", look: "gold side table", colour: "gold" },
 ];
 
-// Hero priority and cap: sofa, armchair, rug, coffee table, side table.
-// Floor lamp, curtains and wall art keep text traits only in a living room.
+// Seedream takes 10 inputs, room plus nine products, so all eight
+// planned pieces get a reference, hero priority order.
 const refs = selectProductReferences(picks);
-assert.equal(refs.length, MAX_PRODUCT_REFERENCES);
+assert.equal(MAX_PRODUCT_REFERENCES, 9);
+assert.equal(refs.length, 8);
 assert.deepEqual(
   refs.map((r) => r.pick.piece),
-  ["Sofa", "Armchair", "Rug", "Coffee table", "Side table"]
+  ["Sofa", "Armchair", "Rug", "Coffee table", "Side table", "Floor lamp", "Curtains", "Wall art"]
 );
 assert.equal(refs[0].imageUrl, "https://picturemyroom.com/products/222.jpg");
 
@@ -42,7 +45,7 @@ const bedroomRefs = selectProductReferences(
 );
 assert.deepEqual(
   bedroomRefs.map((r) => r.pick.piece),
-  ["Armchair", "Rug", "Side table", "Floor lamp", "Curtains"]
+  ["Armchair", "Rug", "Side table", "Floor lamp", "Curtains", "Wall art"]
 );
 
 // Forged or missing ids never become reference images.
@@ -58,7 +61,9 @@ assert.ok(prompt.includes("Image 2 is the exact sofa"));
 assert.ok(prompt.includes("green curved fabric sofa"));
 assert.ok(prompt.includes("Image 3 is the exact armchair"));
 assert.ok(prompt.includes("Image 6 is the exact side table"));
-assert.ok(!prompt.includes("Image 7"), "cap keeps mapping at six images");
+assert.ok(prompt.includes("Image 9 is the exact wall art"));
+assert.ok(!prompt.includes("Image 10"), "room plus eight pieces maps to nine images");
+assert.ok(prompt.includes("Photorealistic"));
 assert.ok(prompt.includes("same walls, windows, doors, ceiling, camera angle"));
 assert.equal(referencePrompt([]), "");
 
@@ -68,13 +73,38 @@ const multi = buildMultiPayload(
   refs
 );
 assert.equal(multi.image_urls[0], "data:image/jpeg;base64,ROOM");
-assert.equal(multi.image_urls.length, 6);
+assert.equal(multi.image_urls.length, 9);
 assert.equal(multi.image_urls[1], "https://picturemyroom.com/products/222.jpg");
 assert.equal(multi.num_images, 1);
 assert.ok(!("image_url" in multi));
 const single = buildSinglePayload({ prompt: "p", imageUrl: "data:image/jpeg;base64,ROOM", aspectRatio: "4:3" });
 assert.equal(single.image_url, "data:image/jpeg;base64,ROOM");
 assert.ok(!("image_urls" in single));
+
+// Seedream payload: exact fal schema fields only, all refs, enum size.
+const seed = buildSeedreamPayload(
+  { prompt: "p", imageUrl: "data:image/jpeg;base64,ROOM", aspectRatio: "4:3" },
+  refs
+);
+assert.deepEqual(Object.keys(seed).sort(), [
+  "enable_safety_checker",
+  "image_size",
+  "image_urls",
+  "max_images",
+  "num_images",
+  "prompt",
+  "sync_mode",
+]);
+assert.equal(seed.image_urls.length, 9, "room plus all eight product references");
+assert.equal(seed.image_urls[0], "data:image/jpeg;base64,ROOM");
+assert.equal(seed.image_size, "landscape_4_3");
+assert.equal(seed.num_images, 1);
+assert.equal(seed.max_images, 1);
+assert.equal(seedreamImageSize("16:9"), "landscape_16_9");
+assert.equal(seedreamImageSize("3:4"), "portrait_4_3");
+assert.equal(seedreamImageSize("1:1"), "square_hd");
+assert.equal(seedreamImageSize("3:2"), "auto_2K");
+assert.equal(seedreamImageSize(undefined), "auto_2K");
 
 // Mocked fal queue.
 function mockFal(script) {
@@ -94,6 +124,7 @@ function mockFal(script) {
 const noSleep = async () => {};
 const baseOpts = {
   headers: { Authorization: "Key test", "Content-Type": "application/json" },
+  seedreamPrompt: "seedream prompt",
   multiPrompt: "multi prompt",
   singlePrompt: "single prompt",
   imageUrl: "data:image/jpeg;base64,ROOM",
@@ -103,7 +134,7 @@ const baseOpts = {
   sleep: noSleep,
 };
 
-// Multi success: one submit, poll, result, mode multi.
+// Seedream success first: one submit, poll, result, all refs.
 {
   const { fetchFn, calls } = mockFal([
     { json: { status_url: "https://queue.fal.run/status/1", response_url: "https://queue.fal.run/result/1" } },
@@ -111,16 +142,17 @@ const baseOpts = {
     { json: { images: [{ url: "https://fal.media/design.jpg", width: 1024, height: 768 }] } },
   ]);
   const out = await submitRender({ ...baseOpts, fetchFn });
-  assert.equal(out.mode, "multi");
+  assert.equal(out.mode, "seedream");
   assert.equal(out.fallback, false);
-  assert.equal(out.referenceCount, 5);
+  assert.equal(out.referenceCount, 8);
   assert.equal(out.imageUrl, "https://fal.media/design.jpg");
-  assert.ok(calls[0].url.endsWith("/fal-ai/flux-pro/kontext/multi"));
-  assert.equal(calls[0].body.image_urls.length, 6);
-  assert.equal(calls[0].body.prompt, "multi prompt");
+  assert.ok(calls[0].url.endsWith("/fal-ai/bytedance/seedream/v4.5/edit"));
+  assert.equal(calls[0].body.image_urls.length, 9);
+  assert.equal(calls[0].body.prompt, "seedream prompt");
+  assert.equal(calls[0].body.image_size, "landscape_4_3");
 }
 
-// Immediate multi rejection falls back to single exactly once.
+// Seedream rejection falls back to Flux multi with five hero refs.
 {
   const { fetchFn, calls } = mockFal([
     { ok: false, status: 422, json: { detail: "validation error" } },
@@ -129,12 +161,12 @@ const baseOpts = {
     { json: { images: [{ url: "https://fal.media/fallback.jpg", width: 800, height: 600 }] } },
   ]);
   const out = await submitRender({ ...baseOpts, fetchFn });
-  assert.equal(out.mode, "single");
+  assert.equal(out.mode, "multi");
   assert.equal(out.fallback, true);
-  assert.equal(out.referenceCount, 0);
-  assert.ok(calls[1].url.endsWith("/fal-ai/flux-pro/kontext"));
-  assert.equal(calls[1].body.image_url, "data:image/jpeg;base64,ROOM");
-  assert.equal(calls[1].body.prompt, "single prompt");
+  assert.equal(out.referenceCount, 5);
+  assert.ok(calls[1].url.endsWith("/fal-ai/flux-pro/kontext/multi"));
+  assert.equal(calls[1].body.image_urls.length, 6, "room plus five hero references");
+  assert.equal(calls[1].body.prompt, "multi prompt");
   assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 2);
 }
 
@@ -146,6 +178,8 @@ const baseOpts = {
   const { fetchFn, calls } = mockFal([
     { json: { status_url: "https://queue.fal.run/status/3", response_url: "https://queue.fal.run/result/3" } },
     { json: { status: "FAILED", detail: "image_urls could not be read" } },
+    { json: { status_url: "https://queue.fal.run/status/3a", response_url: "https://queue.fal.run/result/3a" } },
+    { json: { status: "FAILED", detail: "multi failed" } },
     { json: { status_url: "https://queue.fal.run/status/3b", response_url: "https://queue.fal.run/result/3b" } },
     { json: { status: "COMPLETED" } },
     { json: { images: [{ url: "https://fal.media/recovered.jpg", width: 1024, height: 768 }] } },
@@ -154,9 +188,10 @@ const baseOpts = {
   assert.equal(out.mode, "single");
   assert.equal(out.fallback, true);
   assert.equal(out.imageUrl, "https://fal.media/recovered.jpg");
-  assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 2);
-  assert.ok(calls[2].url.endsWith("/fal-ai/flux-pro/kontext"));
-  assert.equal(calls[2].body.image_url, "data:image/jpeg;base64,ROOM");
+  assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 3);
+  assert.ok(calls[4].url.endsWith("/fal-ai/flux-pro/kontext"));
+  assert.equal(calls[4].body.image_url, "data:image/jpeg;base64,ROOM");
+  assert.ok(logs.some((l) => l.includes("mode=seedream stage=poll status=FAILED")));
   assert.ok(logs.some((l) => l.includes("mode=multi stage=poll status=FAILED")));
   assert.ok(!logs.join(" ").includes("base64,ROOM"), "photo data never logged");
 }
@@ -166,6 +201,9 @@ const baseOpts = {
 {
   const { fetchFn } = mockFal([
     { json: { status_url: "https://queue.fal.run/status/3c", response_url: "https://queue.fal.run/result/3c" } },
+    { json: { status: "COMPLETED" } },
+    { json: { images: [] } },
+    { json: { status_url: "https://queue.fal.run/status/3c2", response_url: "https://queue.fal.run/result/3c2" } },
     { json: { status: "COMPLETED" } },
     { json: { images: [] } },
     { json: { status_url: "https://queue.fal.run/status/3d", response_url: "https://queue.fal.run/result/3d" } },
@@ -182,11 +220,12 @@ const baseOpts = {
   );
 }
 
-// Multi timeout falls back inside the overall deadline.
+// Seedream timeout falls back to multi inside the overall deadline.
 {
   let clock = 1000000;
   const { fetchFn, calls } = mockFal([
     { json: { status_url: "https://queue.fal.run/status/3e", response_url: "https://queue.fal.run/result/3e" } },
+    { json: { status: "IN_PROGRESS" } },
     { json: { status: "IN_PROGRESS" } },
     { json: { status: "IN_PROGRESS" } },
     { json: { status: "IN_PROGRESS" } },
@@ -202,6 +241,7 @@ const baseOpts = {
     now: () => clock,
     sleep: async (ms) => { clock += ms; },
   });
+  assert.equal(out.mode, "multi");
   assert.equal(out.fallback, true);
   assert.equal(out.imageUrl, "https://fal.media/after-timeout.jpg");
   assert.equal(calls.filter((c) => c.url.includes("queue.fal.run/fal-ai")).length, 2);
@@ -236,6 +276,8 @@ assert.equal(route.split("reserveDesign(").length - 1, 1, "design reserved exact
 assert.ok(route.includes("p.available !== false"), "unavailable products excluded before references");
 assert.ok(route.includes("selectProductReferences(validPicks)"));
 assert.ok(route.includes("referencePrompt(refs)"));
+assert.ok(route.includes("seedreamPrompt"), "Seedream prompt wired in route");
+assert.ok(route.includes("refs.slice(0, 5)"), "Flux multi prompt maps only sent hero refs");
 assert.ok(route.includes("singlePrompt: fullPrompt"));
 assert.ok(route.includes("roomPreservationPrompt()"), "room preservation kept");
 

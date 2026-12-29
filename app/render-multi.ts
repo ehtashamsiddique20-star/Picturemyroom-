@@ -5,14 +5,22 @@
 // traits alone cannot carry a product's exact shape, so the planned
 // products' own photos are now sent as reference images.
 //
-// Endpoint: fal-ai/flux-pro/kontext/multi, image_urls list, experimental.
-// The published schema (fal docs, checked 2026-12-27) requires image_urls
-// and states no maximum item count. We still cap references at the room
-// plus five hero products. More references than that makes the prompt
-// mapping harder for an experimental model to follow, and the remaining
-// pieces keep their exact text traits. Five covers the pieces a buyer
-// judges first: main seat, armchair, rug and tables in a living room,
-// armchair, rug, side table, lamp and curtains in a bedroom.
+// Tash live test, 2026-12-29: Flux multi pictured items were not exact,
+// not even close. Primary is now Seedream 4.5 Edit, built for product
+// composites from multiple sources with identity preservation.
+// Schema verified on fal docs 2026-12-29
+// (fal.ai/docs/model-api-reference/image-generation-api/bytedance-seedream-v4.5):
+// endpoint fal-ai/bytedance/seedream/v4.5/edit, required prompt and
+// image_urls, up to 10 image inputs (only last 10 used if more),
+// image_size enum square_hd, square, portrait_4_3, portrait_16_9,
+// landscape_4_3, landscape_16_9, auto_2K, auto_4K, num_images and
+// max_images 1 to 6 with inputs plus outputs at most 15, seed,
+// sync_mode, enable_safety_checker. Output images list of Image.
+// Price $0.04 per edit, same order as Flux. Room plus all eight
+// planned pieces is nine inputs, inside the ten input cap, so every
+// planned piece now gets its exact product photo as a reference.
+// Fallback chain on any failure before an image: Seedream, then Flux
+// multi with five hero references, then Flux single.
 //
 // Separate reference images were chosen over one labelled contact sheet.
 // The project has no image compositing dependency, and a sheet risks the
@@ -56,8 +64,12 @@ export const REFERENCE_PRIORITY = [
   "Wall art",
 ];
 
-export const MAX_PRODUCT_REFERENCES = 5;
+export const MAX_SEEDREAM_INPUTS = 10;
+export const MAX_PRODUCT_REFERENCES = MAX_SEEDREAM_INPUTS - 1;
+export const MAX_FLUX_MULTI_REFERENCES = 5;
 
+export const SEEDREAM_ENDPOINT =
+  "https://queue.fal.run/fal-ai/bytedance/seedream/v4.5/edit";
 export const MULTI_ENDPOINT = "https://queue.fal.run/fal-ai/flux-pro/kontext/multi";
 export const SINGLE_ENDPOINT = "https://queue.fal.run/fal-ai/flux-pro/kontext";
 
@@ -104,16 +116,18 @@ export function referencePrompt(refs: ProductReference[]): string {
     const look = (ref.pick.look || ref.pick.name || ref.pick.piece).trim();
     return (
       `Image ${i + 2} is the exact ${ref.pick.piece.toLowerCase()} to place in the room: ${look}. ` +
-      `Copy that ${ref.pick.piece.toLowerCase()} exactly as photographed in Image ${i + 2}, ` +
-      `with the same shape, colour, material, proportions, legs or base, arms or edges, pattern and distinctive details. ` +
-      `Do not replace it with a similar ${ref.pick.piece.toLowerCase()}, and do not copy the background of Image ${i + 2}.`
+      `Copy it exactly as photographed: same shape, colour, material, proportions, legs or base, arms or edges, pattern and details. ` +
+      `No similar substitute. Do not copy the background of Image ${i + 2}.`
     );
   });
   return (
     `Reference images guide this edit. Image 1 is the room photo. ` +
     `Keep the room in Image 1 exactly as it is, with the same walls, windows, doors, ceiling, camera angle and layout, and furnish that room. ` +
     lines.join(" ") +
-    ` Every other named piece without a reference image must still copy its exact real product as described in words.`
+    ` These are the exact products that will be sold from this picture, so identity matters more than styling. ` +
+    `Place exactly one of each referenced piece, fully visible, at a realistic size for the room, with natural shadows and light matching Image 1. ` +
+    `Photorealistic result, like a real photograph of the finished room. No text, no labels, no numbers on the picture. ` +
+    `Every other named piece without a reference image must still copy its exact real product as described in words.`
   );
 }
 
@@ -135,6 +149,43 @@ export function buildMultiPayload(req: RenderRequest, refs: ProductReference[]) 
   };
 }
 
+// Seedream image_size is an enum, not an aspect_ratio string. Map the
+// photo ratio to the nearest named size. Ratios with no named size use
+// auto_2K so the model follows the room photo instead of forcing a crop.
+export function seedreamImageSize(aspectRatio?: string): string {
+  switch (aspectRatio) {
+    case "16:9":
+    case "21:9":
+      return "landscape_16_9";
+    case "4:3":
+      return "landscape_4_3";
+    case "1:1":
+      return "square_hd";
+    case "3:4":
+      return "portrait_4_3";
+    case "9:16":
+    case "9:21":
+      return "portrait_16_9";
+    default:
+      return "auto_2K";
+  }
+}
+
+// Exact Seedream 4.5 edit schema fields only. No guidance_scale,
+// aspect_ratio or output_format, those belong to Flux and are not in
+// the Seedream schema. One generation, one output image.
+export function buildSeedreamPayload(req: RenderRequest, refs: ProductReference[]) {
+  return {
+    prompt: req.prompt,
+    image_urls: [req.imageUrl, ...refs.map((r) => r.imageUrl)].slice(0, MAX_SEEDREAM_INPUTS),
+    image_size: seedreamImageSize(req.aspectRatio),
+    num_images: 1,
+    max_images: 1,
+    sync_mode: false,
+    enable_safety_checker: true,
+  };
+}
+
 export function buildSinglePayload(req: RenderRequest) {
   return {
     prompt: req.prompt,
@@ -150,7 +201,7 @@ export type RenderOutcome = {
   imageUrl: string;
   width: number;
   height: number;
-  mode: "multi" | "single";
+  mode: "seedream" | "multi" | "single";
   fallback: boolean;
   referenceCount: number;
 };
@@ -168,6 +219,7 @@ type FetchFn = (url: string, init?: any) => Promise<any>;
 type SubmitOptions = {
   fetchFn: FetchFn;
   headers: Record<string, string>;
+  seedreamPrompt?: string;
   multiPrompt: string;
   singlePrompt: string;
   imageUrl: string;
@@ -249,22 +301,38 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
     );
   }
 
+  const refsFor = (mode: RenderOutcome["mode"]) =>
+    mode === "seedream"
+      ? opts.refs.slice(0, MAX_PRODUCT_REFERENCES)
+      : mode === "multi"
+        ? opts.refs.slice(0, MAX_FLUX_MULTI_REFERENCES)
+        : [];
   const attempt = async (
-    mode: "multi" | "single",
+    mode: RenderOutcome["mode"],
     attemptDeadlineMs: number
   ): Promise<RenderOutcome> => {
-    const endpoint = mode === "multi" ? MULTI_ENDPOINT : SINGLE_ENDPOINT;
+    const endpoint =
+      mode === "seedream" ? SEEDREAM_ENDPOINT : mode === "multi" ? MULTI_ENDPOINT : SINGLE_ENDPOINT;
     const payload =
-      mode === "multi"
-        ? buildMultiPayload(
-            { prompt: opts.multiPrompt, imageUrl: opts.imageUrl, aspectRatio: opts.aspectRatio },
-            opts.refs
+      mode === "seedream"
+        ? buildSeedreamPayload(
+            {
+              prompt: opts.seedreamPrompt || opts.multiPrompt,
+              imageUrl: opts.imageUrl,
+              aspectRatio: opts.aspectRatio,
+            },
+            refsFor(mode)
           )
-        : buildSinglePayload({
-            prompt: opts.singlePrompt,
-            imageUrl: opts.imageUrl,
-            aspectRatio: opts.aspectRatio,
-          });
+        : mode === "multi"
+          ? buildMultiPayload(
+              { prompt: opts.multiPrompt, imageUrl: opts.imageUrl, aspectRatio: opts.aspectRatio },
+              refsFor(mode)
+            )
+          : buildSinglePayload({
+              prompt: opts.singlePrompt,
+              imageUrl: opts.imageUrl,
+              aspectRatio: opts.aspectRatio,
+            });
 
     let queue: { statusUrl: string; responseUrl: string };
     try {
@@ -285,7 +353,7 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
       if (err instanceof RenderAttemptError) throw err;
       throw new RenderAttemptError("submit", "network", sanitiseDetail((err as Error)?.message));
     }
-    log(`[render] mode=${mode} stage=submit status=accepted refs=${mode === "multi" ? opts.refs.length : 0}`);
+    log(`[render] mode=${mode} stage=submit status=accepted refs=${refsFor(mode).length}`);
 
     while (now() < attemptDeadlineMs) {
       await sleep(Math.min(2500, Math.max(0, attemptDeadlineMs - now())));
@@ -322,7 +390,7 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
           height: Number(oj?.images?.[0]?.height) || 0,
           mode,
           fallback: false,
-          referenceCount: mode === "multi" ? opts.refs.length : 0,
+          referenceCount: refsFor(mode).length,
         };
       }
       if (sj?.status === "FAILED" || sj?.status === "ERROR") {
@@ -332,43 +400,41 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
     throw new RenderAttemptError("timeout", "deadline");
   };
 
-  if (!useMulti) {
+  // Chain: Seedream with every reference, then Flux multi with hero
+  // references, then Flux single. Each step only runs when the step
+  // before it returned no image, so one success ends the chain and
+  // the caller reservation is counted once. Seedream takes about 60
+  // seconds per fal docs, so it gets the first share of the budget,
+  // Flux multi the next share, and single keeps the rest.
+  const chain: RenderOutcome["mode"][] = useMulti
+    ? ["seedream", "multi", "single"]
+    : ["single"];
+  const totalMs = Math.max(0, opts.deadlineMs - startedAt);
+  const deadlines: Record<string, number> = {
+    seedream: startedAt + Math.floor(totalMs * 0.55),
+    multi: startedAt + Math.floor(totalMs * 0.85),
+    single: opts.deadlineMs,
+  };
+  let lastError: RenderAttemptError | null = null;
+  for (let i = 0; i < chain.length; i++) {
+    const mode = chain[i];
     try {
-      const outcome = await attempt("single", opts.deadlineMs);
-      log(`[render] mode=single refs=0 fallback=false`);
-      return outcome;
+      const outcome = await attempt(mode, deadlines[mode]);
+      log(
+        `[render] mode=${mode} refs=${outcome.referenceCount} fallback=${i > 0}`
+      );
+      return { ...outcome, fallback: i > 0 };
     } catch (err) {
       const e = err as RenderAttemptError;
-      log(`[render] mode=single stage=${e.stage || "unknown"} status=${e.status || "error"}${e.detail ? ` detail=${e.detail}` : ""}`);
-      throw finalError(e);
+      lastError = e;
+      log(
+        `[render] mode=${mode} stage=${e.stage || "unknown"} status=${e.status || "error"} refs=${refsFor(mode).length}` +
+          `${e.detail ? ` detail=${e.detail}` : ""}` +
+          (i < chain.length - 1 ? `, falling back to ${chain[i + 1]}` : "")
+      );
     }
   }
-
-  // Multi gets about half the budget, so a slow multi failure or
-  // timeout still leaves the single fallback time to succeed.
-  const multiDeadline =
-    startedAt + Math.floor((opts.deadlineMs - startedAt) / 2);
-  try {
-    const outcome = await attempt("multi", multiDeadline);
-    log(`[render] mode=multi refs=${opts.refs.length} fallback=false`);
-    return outcome;
-  } catch (err) {
-    const e = err as RenderAttemptError;
-    log(
-      `[render] mode=multi stage=${e.stage || "unknown"} status=${e.status || "error"} refs=${opts.refs.length}` +
-        `${e.detail ? ` detail=${e.detail}` : ""}, falling back to single`
-    );
-  }
-
-  try {
-    const outcome = await attempt("single", opts.deadlineMs);
-    log(`[render] mode=single refs=0 fallback=true`);
-    return { ...outcome, fallback: true, referenceCount: 0 };
-  } catch (err) {
-    const e = err as RenderAttemptError;
-    log(`[render] mode=single stage=${e.stage || "unknown"} status=${e.status || "error"} fallback=true${e.detail ? ` detail=${e.detail}` : ""}`);
-    throw finalError(e);
-  }
+  throw finalError(lastError as RenderAttemptError);
 }
 
 // Honest final message. It does not claim the design count was given
