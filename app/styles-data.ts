@@ -59,7 +59,7 @@ export const STYLES: StylePage[] = [
     title: "South Asian Interior Design From Your Room Photo",
     description: "See your room in South Asian style with rich colour, pattern and warm wood. Upload a photo and shop real furniture matched to the design, in Canada and the US.",
     keywords: ["South Asian interior design", "South Asian living room ideas", "colourful room redesign", "AI interior design Canada"],
-    img: img("photo-1618221195710-dd6b41faaea6"),
+    img: "/styles/south-asian.webp",
     imgAlt: "South Asian inspired living room with rich colour, patterned textiles and warm wood furniture",
     intro: [
       "South Asian interior design is generous with colour, pattern and texture. Deep jewel tones sit beside warm wood, brass details and layered textiles. The room feels welcoming and personal, made for family gathering and everyday comfort.",
@@ -87,7 +87,7 @@ export const STYLES: StylePage[] = [
     title: "Modern Interior Design From Your Room Photo",
     description: "Redesign your room in modern style from one photo. Clean lines, open space and real shoppable furniture matched to the picture, within the budget you set.",
     keywords: ["modern interior design", "modern living room ideas", "AI room redesign from photo", "modern room makeover"],
-    img: img("photo-1600566753086-00f18fb6b3ea"),
+    img: "/styles/modern.webp",
     imgAlt: "Modern living room with clean lines, a low sofa and large windows",
     intro: [
       "Modern interior design is built on clean lines, open space and honest materials. Furniture sits low, storage hides clutter and every piece earns its place. The result feels calm, bright and easy to live in.",
@@ -227,7 +227,7 @@ export const STYLES: StylePage[] = [
     title: "Coastal Interior Design From Your Room Photo",
     description: "See your room in bright coastal style. Breezy neutrals, natural fibres and relaxed seating, redesigned from your photo with real furniture and honest prices.",
     keywords: ["coastal interior design", "coastal living room ideas", "beach style room makeover", "AI interior design"],
-    img: img("photo-1618221195710-dd6b41faaea6"),
+    img: "/styles/coastal.webp",
     imgAlt: "Coastal living room with bright neutrals, natural fibres and relaxed seating",
     intro: [
       "Coastal design brings the calm of the shore into everyday rooms. Bright neutrals, natural fibres and relaxed seating keep the space light and easy. It suits homes near the water and anyone who wants a brighter room inland.",
@@ -255,7 +255,7 @@ export const STYLES: StylePage[] = [
     title: "Industrial Interior Design From Your Room Photo",
     description: "Redesign your room in industrial style from one photo. Raw materials, black metal and warm wood, with real shoppable furniture matched to your budget.",
     keywords: ["industrial interior design", "industrial living room ideas", "loft style room design", "AI room redesign"],
-    img: img("photo-1600566753086-00f18fb6b3ea"),
+    img: "/styles/industrial.webp",
     imgAlt: "Industrial living room with black metal, warm wood and strong clean lines",
     intro: [
       "Industrial design celebrates raw materials. Black metal, warm wood, brick tones and worn leather give a room strength and character. Soft textiles and warm lighting stop it feeling cold.",
