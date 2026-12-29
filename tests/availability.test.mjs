@@ -6,8 +6,10 @@
 // stock. Daily audit 2026-12-28 confirmed the large King Boulevard
 // armchair page is gone with no large variant left in the King Living
 // Canada product sitemap, making 25 unavailable. They must never be
-// planned or recommended. Two unverified products stay available with
-// their old checked date.
+// planned or recommended. One unverified product, the Kavuus Finley
+// sofa, stays available with its old checked date. Daily audit
+// 2026-12-29 verified the Walmart boucle armchair live at the
+// catalogue price, so its checked date moved to 2026-12-29.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isAvailable, rankMatches } from "../app/shop-logic.ts";
@@ -29,7 +31,7 @@ const UNAVAILABLE_IDS = new Set([
   "24088672924093739",
 ]);
 const UNVERIFIED_AVAILABLE_IDS = [
-  "2001306309971458", "9538599612820951",
+  "2001306309971458",
 ];
 
 assert.equal(products.length, 56);
