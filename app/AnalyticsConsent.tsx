@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createClient } from "@supabase/supabase-js";
 import styles from "./AnalyticsConsent.module.css";
+import {
+  INTERNAL_STORAGE_KEY,
+  cleanInternalParam,
+  internalParamAction,
+  isInternalTraffic,
+} from "./internal-traffic";
 
 // Google Analytics consent gate.
 //
@@ -14,6 +21,13 @@ import styles from "./AnalyticsConsent.module.css";
 // The layout only renders this component in production, matching how
 // Google Analytics was loaded before the gate was added. Development
 // visits therefore send no analytics data and see no banner.
+//
+// Internal traffic is excluded completely. Local hosts, Vercel
+// preview hosts, browsers marked with the internal link, and signed
+// in owner accounts never load Google Analytics and never see the
+// banner. Owner status comes from the server usage check, which
+// already verifies the signed in account, so no owner email is
+// written into this client component.
 
 const GA_ID = "G-DZFBFBH8V0";
 const STORAGE_KEY = "pmr.analyticsConsent.v1";
@@ -45,6 +59,69 @@ function saveChoice(choice: ConsentChoice) {
   } catch {
     // Storage can be unavailable in some private browsing modes. The
     // choice still applies for this page view through component state.
+  }
+}
+
+function readInternalFlag(): string | null {
+  try {
+    return window.localStorage.getItem(INTERNAL_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveInternalFlag() {
+  try {
+    window.localStorage.setItem(INTERNAL_STORAGE_KEY, "1");
+  } catch {
+    // The current page is still excluded through component state.
+  }
+}
+
+function clearInternalFlag() {
+  try {
+    window.localStorage.removeItem(INTERNAL_STORAGE_KEY);
+  } catch {
+    // Nothing else to clear when storage is unavailable.
+  }
+}
+
+// Applies the internal link rules for this page view. Returns true
+// when this browser must be excluded from Google Analytics.
+function applyInternalTrafficRules(): boolean {
+  const action = internalParamAction(window.location.search);
+  if (action === "mark") saveInternalFlag();
+  if (action === "clear") clearInternalFlag();
+  const internal = isInternalTraffic({
+    hostname: window.location.hostname,
+    storedFlag: readInternalFlag(),
+    search: window.location.search,
+  });
+  if (action) {
+    // Keep the address bar clean so the marker is not shared onward.
+    window.history.replaceState(
+      window.history.state,
+      "",
+      cleanInternalParam(window.location.href)
+    );
+  }
+  return internal;
+}
+
+async function sessionIsOwner(
+  session: { access_token?: string; user?: unknown } | null
+): Promise<boolean> {
+  if (!session?.user || !session.access_token) return false;
+  try {
+    const res = await fetch("/api/usage", {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    });
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => null);
+    const usage = data?.usage || data;
+    return Boolean(usage?.owner);
+  } catch {
+    return false;
   }
 }
 
@@ -103,24 +180,89 @@ export function AnalyticsChoicesButton() {
 
 export default function AnalyticsConsent() {
   const [visible, setVisible] = useState(false);
+  const internalRef = useRef(false);
 
   useEffect(() => {
-    const choice = readChoice();
-    if (choice === "accepted") {
-      loadGoogleAnalyticsOnce();
-    } else if (choice === "declined") {
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
+
+    const markInternal = () => {
+      internalRef.current = true;
+      saveInternalFlag();
+      setVisible(false);
       stopGoogleAnalytics();
-    } else {
-      setVisible(true);
-    }
-    const reopen = () => setVisible(true);
+    };
+
+    const reopen = () => {
+      // Internal browsers never see the banner, even from the footer.
+      if (!internalRef.current) setVisible(true);
+    };
     window.addEventListener(OPEN_EVENT, reopen);
-    return () => window.removeEventListener(OPEN_EVENT, reopen);
+
+    if (applyInternalTrafficRules()) {
+      internalRef.current = true;
+      stopGoogleAnalytics();
+      return () => window.removeEventListener(OPEN_EVENT, reopen);
+    }
+
+    const applyChoice = () => {
+      if (cancelled || internalRef.current) return;
+      const choice = readChoice();
+      if (choice === "accepted") {
+        loadGoogleAnalyticsOnce();
+      } else if (choice === "declined") {
+        stopGoogleAnalytics();
+      } else {
+        setVisible(true);
+      }
+    };
+
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    if (!url || !key) {
+      applyChoice();
+      return () => window.removeEventListener(OPEN_EVENT, reopen);
+    }
+
+    // Wait for the signed in check before loading Google Analytics
+    // or showing the banner, so an owner page view is never counted
+    // and the owner never sees the banner. Real visitors keep the
+    // same consent behaviour, just after this quick session read.
+    const sb = createClient(url, key);
+    const checkSession = async (
+      session: { access_token?: string; user?: unknown } | null,
+      applyConsentAfter: boolean
+    ) => {
+      const owner = await sessionIsOwner(session);
+      if (cancelled) return;
+      if (owner) {
+        markInternal();
+      } else if (applyConsentAfter) {
+        applyChoice();
+      }
+    };
+
+    sb.auth
+      .getSession()
+      .then(({ data }) => checkSession(data.session, true))
+      .catch(() => applyChoice());
+    const { data: listener } = sb.auth.onAuthStateChange((_event, session) => {
+      // Signing in as owner during a visit stops analytics at once.
+      void checkSession(session, false);
+    });
+    unsubscribe = () => listener.subscription.unsubscribe();
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+      window.removeEventListener(OPEN_EVENT, reopen);
+    };
   }, []);
 
   if (!visible) return null;
 
   const accept = () => {
+    if (internalRef.current) return;
     saveChoice("accepted");
     setVisible(false);
     loadGoogleAnalyticsOnce();
