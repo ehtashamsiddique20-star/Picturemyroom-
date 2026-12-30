@@ -6,7 +6,7 @@ import { GUIDES } from "./guides-data";
 // Every indexable page. Sign in is left out on purpose, because account
 // pages do not belong in search results.
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date("2026-12-29");
+  const lastModified = new Date("2026-12-30");
   const page = (path: string, changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"], priority: number) => ({
     url: `${SITE_URL}${path === "/" ? "" : path}`,
     lastModified,
