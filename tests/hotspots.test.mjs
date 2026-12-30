@@ -7,9 +7,11 @@ import {
   aspectRatioFor,
   assignBroadBoxes,
   bestBox,
+  fallbackBox,
   parseFlorenceBoxes,
   selectHotspots,
 } from "../app/shop-logic.ts";
+import { detectHotspots, isAllowedDesignImageUrl } from "../app/detect.ts";
 import { roomPreservationPrompt } from "../app/style-definitions.ts";
 
 // Original image pixel space.
@@ -107,5 +109,136 @@ const renderMulti = readFileSync(new URL("../app/render-multi.ts", import.meta.u
 assert.ok(renderMulti.includes("enhance_prompt: false"), "prompt enhancement off in both payloads");
 assert.ok(render.includes("aspectRatioFor(Number(photoWidth)"), "photo shape sent to render");
 assert.ok(render.split("roomPreservationPrompt()").length >= 3, "lock first and last");
+
+
+// Seedream output shapes, 2026-12-30. Exact products showed with no
+// numbers, so every fal output host and nested Florence shape must work.
+assert.ok(isAllowedDesignImageUrl("https://v3b.fal.media/files/b/abc/design.png"), "seedream host allowed");
+assert.ok(isAllowedDesignImageUrl("https://fal.media/files/design.jpg"), "flux host allowed");
+assert.ok(isAllowedDesignImageUrl("https://storage.googleapis.com/falserverless/outputs/design.png"), "fal storage allowed");
+assert.ok(!isAllowedDesignImageUrl("https://evil.example/design.png"), "foreign host refused");
+assert.ok(!isAllowedDesignImageUrl("http://v3b.fal.media/design.png"), "http refused");
+assert.ok(!isAllowedDesignImageUrl("https://user:pass@v3b.fal.media/design.png"), "credentials refused");
+assert.ok(!isAllowedDesignImageUrl("https://storage.googleapis.com/other-bucket/design.png"), "other bucket refused");
+
+boxes = parseFlorenceBoxes(
+  { output: { results: { bboxes: [{ bbox: { x1: 256, y1: 576, x2: 1536, y2: 1152 }, label: "sofa" }] }, image: { width: 2560, height: 1440 } } },
+  "Sofa", 2560, 1440
+);
+assert.ok(bestBox("Sofa", boxes), "nested seedream size sofa plausible");
+assert.ok(Math.abs(boxes[0].bw - 50) < 1, `seedream bw ${boxes[0].bw}`);
+
+// A thin cropped rug fails strict rules but must still get its number.
+const thinRug = [{ bx: 15, by: 88, bw: 70, bh: 2.2, label: "rug" }];
+assert.equal(bestBox("Rug", thinRug), null, "thin rug rejected by strict rules");
+assert.ok(fallbackBox("Rug", thinRug), "thin rug kept by fallback");
+assert.equal(fallbackBox("Rug", [{ bx: 0, by: 0, bw: 100, bh: 100, label: "rug" }]), null, "whole picture box refused");
+
+// Unlabelled broad boxes assign by plausibility and never reuse a box.
+const unlabelled = assignBroadBoxes(
+  [
+    { bx: 10, by: 40, bw: 50, bh: 30, label: "" },
+    { bx: 70, by: 45, bw: 18, bh: 28, label: "" },
+  ],
+  [
+    { piece: "Sofa", productId: "s1" },
+    { piece: "Armchair", productId: "a1" },
+  ]
+);
+assert.equal(unlabelled.length, 2, "unlabelled broad boxes assigned");
+assert.notEqual(unlabelled[0].bx, unlabelled[1].bx, "broad box not reused");
+
+// Mocked Florence queue. No network, no spend.
+function mockFlorence(handler) {
+  const calls = [];
+  let seq = 0;
+  const fetchFn = async (url, init) => {
+    if (String(url).includes("open-vocabulary-detection")) {
+      const body = JSON.parse(init.body);
+      calls.push(body.text_input);
+      const verdict = handler(body.text_input, calls.length);
+      if (verdict?.status) return { ok: false, status: verdict.status, json: async () => ({}) };
+      const id = ++seq;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          status_url: `https://queue.fal.run/status/${id}`,
+          response_url: `https://queue.fal.run/result/${id}`,
+        }),
+      };
+    }
+    if (String(url).includes("/status/"))
+      return { ok: true, status: 200, json: async () => ({ status: "COMPLETED" }) };
+    const id = Number(String(url).split("/").pop());
+    const phrase = calls[id - 1] || "";
+    const verdict = handler(phrase, id);
+    return { ok: true, status: 200, json: async () => verdict?.payload || { results: { bboxes: [] } } };
+  };
+  return { fetchFn, calls };
+}
+const noSleep = async () => {};
+const seedreamUrl = "https://v3b.fal.media/files/b/abc/seedream-design.png";
+const picks8 = [
+  ["Sofa", "1"], ["Armchair", "2"], ["Coffee table", "3"], ["Side table", "4"],
+  ["Rug", "5"], ["Floor lamp", "6"], ["Wall art", "7"], ["Curtains", "8"],
+].map(([piece, productId]) => ({ piece, productId }));
+
+// Broad first call marks every piece on a Seedream size picture.
+{
+  const broadBoxes = [
+    { x: 256, y: 576, w: 1024, h: 432, label: "sofa" },
+    { x: 1792, y: 576, w: 460, h: 432, label: "armchair" },
+    { x: 640, y: 1008, w: 640, h: 216, label: "coffee table" },
+    { x: 1408, y: 864, w: 256, h: 288, label: "side table" },
+    { x: 384, y: 1152, w: 1536, h: 216, label: "rug" },
+    { x: 2304, y: 288, w: 128, h: 864, label: "floor lamp" },
+    { x: 768, y: 144, w: 640, h: 432, label: "wall art" },
+    { x: 128, y: 144, w: 384, h: 1008, label: "curtains" },
+  ];
+  const { fetchFn, calls } = mockFlorence(() => ({
+    payload: { results: { bboxes: broadBoxes }, image: { width: 2560, height: 1440 } },
+  }));
+  const spots = await detectHotspots(seedreamUrl, picks8, "test-key", Date.now() + 30000, 2560, 1440, {
+    fetchFn, sleep: noSleep, log: () => {},
+  });
+  assert.equal(calls.length, 1, "broad call first, no extra calls when all found");
+  assert.deepEqual(spots.map((spot) => spot.n), [1, 2, 3, 4, 5, 6, 7, 8], "matching numbers 1 to 8");
+  assert.deepEqual(spots.map((spot) => spot.productId), ["1", "2", "3", "4", "5", "6", "7", "8"]);
+}
+
+// Broad empty, generic per piece succeeds, transient 500 retries.
+{
+  let sofaSubmits = 0;
+  const { fetchFn } = mockFlorence((phrase) => {
+    if (phrase.includes(",")) return { payload: { results: { bboxes: [] } } };
+    if (phrase.includes("sofa")) {
+      sofaSubmits++;
+      if (sofaSubmits === 1) return { status: 500 };
+      return { payload: { results: { bboxes: [{ x: 100, y: 400, w: 500, h: 300, label: "sofa" }] }, image: { width: 1000, height: 1000 } } };
+    }
+    if (phrase.includes("armchair") || phrase.includes("accent chair"))
+      return { payload: { results: { bboxes: [{ x: 700, y: 420, w: 180, h: 280, label: "armchair" }] }, image: { width: 1000, height: 1000 } } };
+    return { payload: { results: { bboxes: [] } } };
+  });
+  const spots = await detectHotspots(seedreamUrl, picks8.slice(0, 2), "test-key", Date.now() + 30000, 2560, 1440, {
+    fetchFn, sleep: noSleep, log: () => {},
+  });
+  assert.deepEqual(spots.map((spot) => spot.piece), ["Sofa", "Armchair"], "generic pass recovers missing pieces");
+  assert.ok(sofaSubmits >= 2, "transient submit failure retried");
+}
+
+// Nothing found returns empty honestly, studio shows retry state.
+{
+  const { fetchFn } = mockFlorence(() => ({ payload: { results: { bboxes: [] } } }));
+  const spots = await detectHotspots(seedreamUrl, picks8.slice(0, 2), "test-key", Date.now() + 30000, 2560, 1440, {
+    fetchFn, sleep: noSleep, log: () => {},
+  });
+  assert.deepEqual(spots, [], "no boxes means no invented numbers");
+}
+assert.ok(studio.includes("Numbers could not be marked on the picture yet"), "clear zero number state");
+assert.ok(studio.includes("resultDims.w, resultDims.h"), "free retry keeps picture dimensions");
+assert.ok(studio.includes("attempt < 2"), "automatic marking retry");
+assert.ok(studio.includes("naturalWidth"), "dimensions read from picture when render omits them");
 
 console.log("hotspots tests passed");
