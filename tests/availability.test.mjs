@@ -34,7 +34,7 @@ const UNVERIFIED_AVAILABLE_IDS = [
   "2001306309971458",
 ];
 
-assert.equal(products.length, 56);
+assert.equal(products.length, 67);
 for (const product of products) {
   assert.equal(
     product.available,
@@ -43,7 +43,7 @@ for (const product of products) {
   );
 }
 assert.equal(products.filter((p) => p.available === false).length, 25);
-assert.equal(products.filter(isAvailable).length, 31);
+assert.equal(products.filter(isAvailable).length, 42);
 for (const id of UNVERIFIED_AVAILABLE_IDS) {
   const product = products.find((p) => p.id === id);
   assert.ok(product, `unverified product ${id} missing`);
@@ -52,7 +52,7 @@ for (const id of UNVERIFIED_AVAILABLE_IDS) {
 }
 
 // Every piece category still has at least one available product. Rug
-// and Wall art are thin with one each, which the report must state.
+// Rug and Wall art were expanded on 2026-12-30 with verified Canada products.
 const availableByPiece = new Map();
 for (const product of products.filter(isAvailable)) {
   availableByPiece.set(product.piece, (availableByPiece.get(product.piece) || 0) + 1);
@@ -63,8 +63,8 @@ for (const piece of [
 ]) {
   assert.ok(availableByPiece.get(piece) >= 1, `${piece} has no available product`);
 }
-assert.equal(availableByPiece.get("Rug"), 1);
-assert.equal(availableByPiece.get("Wall art"), 1);
+assert.equal(availableByPiece.get("Rug"), 7);
+assert.equal(availableByPiece.get("Wall art"), 6);
 
 // Planner never plans unavailable products, budget ceiling holds, and
 // every room type still plans real pieces at each tested budget.
@@ -121,4 +121,4 @@ for (const product of products) {
 assert.ok(read("app/api/render/route.ts").includes("p.available !== false"));
 assert.ok(!read("app/page.tsx").includes("Lowe&rsquo;s"));
 
-console.log("Availability tests passed: 25 unavailable excluded, 31 available, budgets and room types covered.");
+console.log("Availability tests passed: 25 unavailable excluded, 42 available, budgets and room types covered.");
