@@ -196,7 +196,7 @@ export const STYLES: StylePage[] = [
     name: "Mid Century Modern",
     studioName: "Mid Century Modern",
     note: "Tapered legs, warm wood, bold accents",
-    title: "Mid Century Modern Interior Design From Your Photo",
+    title: "Mid Century Modern Interior Design From Your Room Photo",
     description: "Redesign your room in mid century modern style from one photo. Tapered legs, warm walnut tones and bold accents, with real furniture matched to the design.",
     keywords: ["mid century modern interior design", "mid century living room ideas", "retro room redesign", "AI room designer"],
     img: img("photo-1600607687939-ce8a6c25118c"),
