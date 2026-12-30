@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import SavedProjects from "./SavedProjects";
+import type { SavedProject } from "./saved-projects";
 
 const STYLES = [
   "Warm Minimalist", "South Asian", "Modern", "Scandinavian", "Boho",
@@ -222,9 +224,23 @@ export default function Studio() {
   const [marking, setMarking] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const [resultDims, setResultDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  // Signed in account, used to key saved projects on this device.
+  const [account, setAccount] = useState<{ id: string; email: string } | null>(null);
 
   useEffect(() => {
     (async () => {
+      try {
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+        if (url && key) {
+          const { data } = await createClient(url, key).auth.getSession();
+          if (data.session?.user?.id && data.session.user.email) {
+            setAccount({ id: data.session.user.id, email: data.session.user.email });
+          }
+        }
+      } catch {
+        // Saved projects simply stay hidden until sign in is known.
+      }
       try {
         const headers = { ...(await authHeaders()), "x-device-id": deviceId() };
         const res = await fetch("/api/usage", { headers });
@@ -481,6 +497,40 @@ export default function Studio() {
     }
   }
 
+  // Reopen a project saved on this device. The photo, design, numbers
+  // and planned products all come back together, so the same numbers
+  // still open the same exact products and the room can be redesigned.
+  function openSavedProject(project: SavedProject) {
+    if (busy) return;
+    const picks: Record<string, PlanPick> = {};
+    for (const item of project.items) {
+      picks[item.piece] = { piece: item.piece, productId: item.productId, name: item.name, look: item.look ?? "", colour: item.colour };
+    }
+    setPhoto(project.photo);
+    setResult(project.result);
+    setResultStyle(project.style || null);
+    if (project.style) {
+      setStyle(project.style);
+      setMatchStyle(project.style);
+    }
+    if (project.roomType) setRoomType(project.roomType);
+    if (project.budget > 0) setBudget(project.budget);
+    setCountry(project.country);
+    setPlanPicks(picks);
+    setForcedPicks({});
+    setHotspots(project.hotspots);
+    setResultDims({ w: 0, h: 0 });
+    setBuyOpen(false);
+    setMatches([]);
+    setMatchDone(false);
+    setError(null);
+    if (project.hotspots.length) setPiece(project.hotspots[0].piece);
+    setTimeout(
+      () => document.getElementById("shop")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      80
+    );
+  }
+
   const chipStyle = (active: boolean): React.CSSProperties => ({
     padding: "12px 18px",
     borderRadius: 999,
@@ -640,6 +690,31 @@ export default function Studio() {
       )}
 
       </div>
+      <SavedProjects
+        account={account}
+        current={
+          result && photo
+            ? {
+                photo,
+                result,
+                style: resultStyle ?? style,
+                roomType,
+                budget,
+                country,
+                pieces: shoppingPieces.map((pc) => ({
+                  n: numberForPiece(pc),
+                  piece: pc,
+                  productId: planPicks[pc].productId,
+                  name: planPicks[pc].name,
+                  look: planPicks[pc].look,
+                  colour: planPicks[pc].colour,
+                })),
+                hotspots,
+              }
+            : null
+        }
+        onOpen={openSavedProject}
+      />
       {result && (
         <>
           <section className="panel" style={{ marginTop: 26 }} aria-label="Try another style">
