@@ -239,6 +239,35 @@ export function bestBox(piece: string, boxes: DetectionBox[]): DetectionCandidat
   return best;
 }
 
+// Last resort for a box the detector returned for this exact piece
+// phrase but the strict plausibility rules rejected, for example a rug
+// cropped thin by the picture edge or a lamp partly out of frame in a
+// Seedream portrait. The box must still sit inside the picture with a
+// sane size, and it scores below every plausible box so conflict
+// resolution always prefers a confident detection. Tash, 2026-12-30:
+// exact products showed with no numbers at all, so a returned box for
+// the named piece must not be thrown away over a size rule alone.
+export function fallbackBox(piece: string, boxes: DetectionBox[]): DetectionCandidate | null {
+  let best: DetectionCandidate | null = null;
+  for (const box of boxes) {
+    if (![box.bx, box.by, box.bw, box.bh].every((v) => Number.isFinite(v))) continue;
+    const bx = Math.max(0, Math.min(99, box.bx));
+    const by = Math.max(0, Math.min(99, box.by));
+    const bw = Math.min(box.bw, 100 - bx);
+    const bh = Math.min(box.bh, 100 - by);
+    if (bw < 1.5 || bh < 1.5) continue;
+    const area = (bw * bh) / 100;
+    if (area < 0.05 || area > 85) continue;
+    const centreX = bx + bw / 2;
+    const centreY = by + bh / 2;
+    if (centreX < 2 || centreX > 98 || centreY < 2 || centreY > 98) continue;
+    const score = 0.5 + Math.min(0.4, area / 100);
+    if (!best || score > best.score)
+      best = { piece, bx, by, bw, bh, score };
+  }
+  return best;
+}
+
 function overlapRatio(a: DetectionBox, b: DetectionBox): number {
   const w = Math.max(0, Math.min(a.bx + a.bw, b.bx + b.bw) - Math.max(a.bx, b.bx));
   const h = Math.max(0, Math.min(a.by + a.bh, b.by + b.bh) - Math.max(a.by, b.by));
@@ -436,35 +465,50 @@ export function rankMatches(
 export type LabelledBox = DetectionBox & { label: string };
 
 function rawBoxes(payload: any): { raw: any[]; annW: number; annH: number } {
-  const annW = Number(payload?.image?.width) || 0;
-  const annH = Number(payload?.image?.height) || 0;
-  const candidates = [
-    payload?.results?.bboxes,
-    payload?.results?.boxes,
-    payload?.bboxes,
-    payload?.boxes,
-    payload?.detections,
-    Array.isArray(payload?.results) ? payload.results : null,
-  ];
-  for (const c of candidates) if (Array.isArray(c) && c.length) return { raw: c, annW, annH };
+  // Florence results have arrived at the top level and nested under
+  // data or output wrappers depending on the queue response shape.
+  const roots = [payload, payload?.data, payload?.output, payload?.result].filter(Boolean);
+  let annW = 0;
+  let annH = 0;
+  for (const root of roots) {
+    annW = annW || Number(root?.image?.width) || 0;
+    annH = annH || Number(root?.image?.height) || 0;
+  }
+  for (const root of roots) {
+    const candidates = [
+      root?.results?.bboxes,
+      root?.results?.boxes,
+      root?.bboxes,
+      root?.boxes,
+      root?.detections,
+      Array.isArray(root?.results) ? root.results : null,
+    ];
+    for (const c of candidates) if (Array.isArray(c) && c.length) return { raw: c, annW, annH };
+  }
   return { raw: [], annW, annH };
 }
 
 function rawToXYWH(b: any): { x: number; y: number; w: number; h: number; label: string } | null {
-  const label = String(b?.label || b?.name || b?.class || "");
-  const arr = Array.isArray(b) ? b : Array.isArray(b?.bbox) ? b.bbox : Array.isArray(b?.box) ? b.box : null;
+  const label = String(b?.label || b?.name || b?.class || b?.text || b?.category || "");
+  const nested = b?.bbox && typeof b.bbox === "object" && !Array.isArray(b.bbox) ? b.bbox
+    : b?.box && typeof b.box === "object" && !Array.isArray(b.box) ? b.box : null;
+  if (nested) return rawToXYWH({ ...nested, label: nested.label || label });
+  const arr = Array.isArray(b) ? b
+    : Array.isArray(b?.bbox) ? b.bbox
+    : Array.isArray(b?.box) ? b.box
+    : Array.isArray(b?.coordinates) ? b.coordinates : null;
   if (arr && arr.length >= 4) {
     const [x1, y1, x2, y2] = arr.map(Number);
     if ([x1, y1, x2, y2].every(Number.isFinite))
       return { x: x1, y: y1, w: x2 - x1, h: y2 - y1, label };
     return null;
   }
-  const x = Number(b?.x ?? b?.x_min ?? b?.xmin ?? b?.left);
-  const y = Number(b?.y ?? b?.y_min ?? b?.ymin ?? b?.top);
+  const x = Number(b?.x ?? b?.x_min ?? b?.xmin ?? b?.x1 ?? b?.left);
+  const y = Number(b?.y ?? b?.y_min ?? b?.ymin ?? b?.y1 ?? b?.top);
   let w = Number(b?.w ?? b?.width);
   let h = Number(b?.h ?? b?.height);
-  const x2 = Number(b?.x_max ?? b?.xmax ?? b?.right);
-  const y2 = Number(b?.y_max ?? b?.ymax ?? b?.bottom);
+  const x2 = Number(b?.x_max ?? b?.xmax ?? b?.x2 ?? b?.right);
+  const y2 = Number(b?.y_max ?? b?.ymax ?? b?.y2 ?? b?.bottom);
   if (!Number.isFinite(w) && Number.isFinite(x2)) w = x2 - x;
   if (!Number.isFinite(h) && Number.isFinite(y2)) h = y2 - y;
   if (![x, y, w, h].every(Number.isFinite) || w <= 0 || h <= 0) return null;
@@ -531,15 +575,26 @@ export function assignBroadBoxes(
   picks: PlanPickInput[]
 ): DetectionCandidate[] {
   const out: DetectionCandidate[] = [];
+  const used = new Set<LabelledBox>();
   for (const pick of picks) {
     const words = LABEL_SYNONYMS[pick.piece] || [pick.piece.toLowerCase()];
     const labelled = boxes.filter((b) => {
+      if (used.has(b)) return false;
       const label = b.label.toLowerCase();
       return label && words.some((w) => label.includes(w));
     });
-    const pool = labelled.length ? labelled : picks.length === 1 ? boxes : [];
-    const best = bestBox(pick.piece, pool);
-    if (best) out.push({ ...best, productId: pick.productId });
+    // When the broad call returns boxes without usable labels, assign
+    // by plausibility for each planned piece instead of discarding
+    // every box. A box is never reused for two pieces.
+    const pool = labelled.length ? labelled : boxes.filter((b) => !used.has(b));
+    const best = bestBox(pick.piece, pool) || fallbackBox(pick.piece, pool);
+    if (best) {
+      const source = pool.find(
+        (b) => b.bx === best.bx && b.by === best.by && b.bw === best.bw && b.bh === best.bh
+      );
+      if (source) used.add(source);
+      out.push({ ...best, productId: pick.productId });
+    }
   }
   return out;
 }
