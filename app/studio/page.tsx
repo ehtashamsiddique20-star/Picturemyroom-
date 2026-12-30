@@ -221,6 +221,7 @@ export default function Studio() {
   const [photoDims, setPhotoDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [marking, setMarking] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
+  const [resultDims, setResultDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
 
   useEffect(() => {
     (async () => {
@@ -244,32 +245,67 @@ export default function Studio() {
       const probe = new Image();
       probe.onload = () => setPhotoDims({ w: probe.naturalWidth, h: probe.naturalHeight });
       probe.src = url;
-      setPhoto(url); setResult(null); setResultStyle(null); setError(null); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); setPlanPicks({}); setForcedPicks({}); }
+      setPhoto(url); setResult(null); setResultDims({ w: 0, h: 0 }); setResultStyle(null); setError(null); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); setPlanPicks({}); setForcedPicks({}); }
   }
 
   // Marking numbers is a separate step after the design arrives, with
   // its own time budget. It never uses a design from the allowance, so
-  // it can be retried freely if numbers are missing.
+  // it can be retried freely if numbers are missing. Seedream results
+  // are large pictures and the first marking pass can come back empty
+  // when the detection queue is slow, so one automatic retry runs
+  // before the visitor is asked to tap anything. Results merge by
+  // piece, so a retry can only add numbers, never lose one already
+  // marked. Tash, 2026-12-30: exact products, no numbers on picture.
   async function markNumbers(image: string, picks: PlanPick[], w: number, h: number) {
     if (!picks.length) return;
     setMarking(true);
     setMarkFailed(false);
-    try {
-      const res = await fetch("/api/detect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageUrl: image, picks, imageWidth: w, imageHeight: h }),
+    // The render response does not always carry dimensions. Read them
+    // from the picture itself so box parsing knows the real canvas,
+    // including on the free retry, which used to send 0 by 0.
+    if (!w || !h) {
+      const dims = await new Promise<{ w: number; h: number }>((resolve) => {
+        const probe = new Image();
+        const done = () => resolve({ w: probe.naturalWidth || 0, h: probe.naturalHeight || 0 });
+        probe.onload = done;
+        probe.onerror = () => resolve({ w: 0, h: 0 });
+        probe.src = image;
+        setTimeout(() => resolve({ w: probe.naturalWidth || 0, h: probe.naturalHeight || 0 }), 5000);
       });
-      const data = await res.json().catch(() => null);
-      const hs: Hotspot[] = Array.isArray(data?.hotspots) ? data.hotspots : [];
-      if (hs.length) {
-        setHotspots(hs);
-        setPiece(hs[0].piece);
+      w = dims.w;
+      h = dims.h;
+    }
+    if (w && h) setResultDims({ w, h });
+    const byPiece = new Map<string, Hotspot>();
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 1200));
+        try {
+          const res = await fetch("/api/detect", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ imageUrl: image, picks, imageWidth: w, imageHeight: h }),
+          });
+          const data = await res.json().catch(() => null);
+          const hs: Hotspot[] = Array.isArray(data?.hotspots) ? data.hotspots : [];
+          for (const spot of hs) byPiece.set(spot.piece, spot);
+          if (byPiece.size >= picks.length) break;
+        } catch {
+          // The automatic retry below covers a dropped request.
+        }
+      }
+      const merged = Array.from(byPiece.values()).sort((a, b) => a.n - b.n);
+      if (merged.length) {
+        setHotspots((current) => {
+          const all = new Map(current.map((spot) => [spot.piece, spot]));
+          for (const spot of merged) all.set(spot.piece, spot);
+          return Array.from(all.values()).sort((a, b) => a.n - b.n);
+        });
+        setPiece(merged[0].piece);
+        setMarkFailed(merged.length < picks.length);
       } else {
         setMarkFailed(true);
       }
-    } catch {
-      setMarkFailed(true);
     } finally {
       setMarking(false);
     }
@@ -418,6 +454,7 @@ export default function Studio() {
       if (!data || !data.image)
         throw new Error("The design could not be made. Please try again.");
       setResult(data.image);
+      setResultDims({ w: Number(data.imageWidth) || 0, h: Number(data.imageHeight) || 0 });
       setResultStyle(effectiveStyle);
       setStyle(effectiveStyle);
       setMatchStyle(effectiveStyle);
@@ -702,18 +739,20 @@ export default function Studio() {
                   ? " Marking the numbers on your picture now."
                   : locatedCount === shoppingPieces.length
                     ? " Every number is on the picture and in the list below. Tap a number to shop that exact piece."
-                    : ` ${locatedCount} of ${shoppingPieces.length} numbers are marked on the picture. Every piece keeps its number in the list below.`}
+                    : locatedCount === 0
+                      ? " Numbers could not be marked on the picture yet. Your design and shopping list are ready below."
+                      : ` ${locatedCount} of ${shoppingPieces.length} numbers are marked on the picture. Every piece keeps its number in the list below.`}
                 {!marking && locatedCount < shoppingPieces.length && (
                   <>
                     {" "}
                     <button
                       type="button"
-                      onClick={() => result && markNumbers(result, Object.values(planPicks), 0, 0)}
+                      onClick={() => result && markNumbers(result, Object.values(planPicks), resultDims.w, resultDims.h)}
                       style={{ fontWeight: 800, color: "#96500f", background: "none", border: "none", textDecoration: "underline", cursor: "pointer", fontSize: 16, padding: 6 }}
                     >
                       Mark numbers again, free
                     </button>
-                    {markFailed ? " Marking did not finish. Tap to try again. It never uses a design." : ""}
+                    {markFailed ? " Marking is free and never uses a design. Tap to try again." : ""}
                   </>
                 )}
               </figcaption>
