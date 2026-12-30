@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import "./globals.css";
 import Header from "./Header";
+import AnalyticsConsent, { AnalyticsChoicesButton } from "./AnalyticsConsent";
 import MobileCta from "./MobileCta";
 import JsonLd from "./JsonLd";
 import { SITE_URL, SITE_NAME } from "./seo";
@@ -84,7 +84,7 @@ const siteJsonLd = {
       description: "AI interior design from your room photo, with real furniture matched to the design inside your budget. Made for Canada and the United States.",
       offers: [
         { "@type": "Offer", name: "Free", price: "0", priceCurrency: "CAD", description: "5 free trial designs with no account, then 2 designs a week with a free account." },
-        { "@type": "Offer", name: "Gold monthly", price: "25", priceCurrency: "CAD", description: "100 designs a month, saved projects and downloads.", priceSpecification: { "@type": "UnitPriceSpecification", price: "25", priceCurrency: "CAD", billingDuration: "P1M" } },
+        { "@type": "Offer", name: "Gold monthly", price: "25", priceCurrency: "CAD", description: "100 designs a month, saved projects on your device and downloads.", priceSpecification: { "@type": "UnitPriceSpecification", price: "25", priceCurrency: "CAD", billingDuration: "P1M" } },
         { "@type": "Offer", name: "Gold yearly", price: "249", priceCurrency: "CAD", description: "100 designs a month, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "249", priceCurrency: "CAD", billingDuration: "P1Y" } },
         { "@type": "Offer", name: "Premium monthly", price: "45", priceCurrency: "CAD", description: "300 designs a month, pro features and commercial use.", priceSpecification: { "@type": "UnitPriceSpecification", price: "45", priceCurrency: "CAD", billingDuration: "P1M" } },
         { "@type": "Offer", name: "Premium yearly", price: "449", priceCurrency: "CAD", description: "300 designs a month, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "449", priceCurrency: "CAD", billingDuration: "P1Y" } },
@@ -107,17 +107,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link rel="dns-prefetch" href="https://images.unsplash.com" />
       </head>
       <body>
-        {process.env.NODE_ENV === "production" && (
-          <>
-            <Script src="https://www.googletagmanager.com/gtag/js?id=G-DZFBFBH8V0" strategy="afterInteractive" />
-            <Script id="google-analytics" strategy="afterInteractive">
-              {`window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', 'G-DZFBFBH8V0', { anonymize_ip: true });`}
-            </Script>
-          </>
-        )}
+        {/* Google Analytics loads only after the visitor accepts in
+            the consent banner. See app/AnalyticsConsent.tsx. */}
         <a className="skip-link" href="#main">Skip to main content</a>
         <JsonLd data={siteJsonLd} />
         <Header />
@@ -133,9 +124,16 @@ gtag('config', 'G-DZFBFBH8V0', { anonymize_ip: true });`}
             <a href="/about">About PictureMyRoom</a>{" · "}
             <a href="/login">Sign in</a>{" · "}
             <a href="/privacy">Privacy Policy and Affiliate Disclosure</a>
+            {process.env.NODE_ENV === "production" && (
+              <>
+                {" · "}
+                <AnalyticsChoicesButton />
+              </>
+            )}
           </nav>
           <span className="footer-links">© PictureMyRoom · Nova Scotia, Canada · contact@picturemyroom.com</span>
         </footer>
+        {process.env.NODE_ENV === "production" && <AnalyticsConsent />}
         <MobileCta />
         <script type="text/javascript" src="https://s.skimresources.com/js/314376X1803180.skimlinks.js"></script>
       </body>

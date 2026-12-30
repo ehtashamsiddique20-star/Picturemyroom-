@@ -56,7 +56,7 @@ export const STYLE_DEFINITIONS: Record<string, StyleDefinition> = {
     avoid: "plain grey furniture, stark white minimalism, chrome, glass tables and empty bare walls",
     colours: ["green", "burgundy", "gold", "brown", "rust", "orange", "red"],
     avoidColours: ["grey", "silver", "white", "black", "blue"],
-    tagWeights: { Traditional: 45, Luxury: 30, "Modern Minimalist": 0 },
+    tagWeights: { "South Asian": 60, Traditional: 45, Luxury: 30, "Modern Minimalist": 0 },
     keywords: ["velvet", "brass", "gold", "carved", "patterned", "curved", "chenille", "multicolor", "multicolour"],
   },
   Modern: {
