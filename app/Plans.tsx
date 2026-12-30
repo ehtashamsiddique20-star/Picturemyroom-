@@ -45,7 +45,7 @@ export default function Plans() {
           <span className="kicker">Plans</span>
           <h2>Simple plans, honest prices</h2>
         </div>
-        <p>Start with 5 free designs and no account. Upgrade only when you need more rooms, more speed and saved projects.</p>
+        <p>Start with 5 free designs and no account. Upgrade only when you need more rooms and saved projects.</p>
       </div>
       <div style={{ textAlign: "center", margin: "4px 0 26px" }}>
         <div className="billing-toggle" role="group" aria-label="Billing period">
@@ -81,9 +81,9 @@ export default function Plans() {
           <p className="plan-note">{yearly ? "About $20.75 a month" : "Or $249 a year, about two months free"}</p>
           <ul>
             <li>✓ 100 designs a month</li>
-            <li>✓ Faster results</li>
-            <li>✓ Save your projects and rooms</li>
-            <li>✓ Downloads of your designs</li>
+            <li>✓ Save your projects on your device</li>
+            <li>✓ Download your design picture</li>
+            <li>✓ Download your shopping list with store links</li>
             <li>✓ Everything in Free</li>
           </ul>
           <a className="cta" href={checkout(yearly ? LINKS.goldYearly : LINKS.goldMonthly)}>Choose Gold</a>
@@ -98,8 +98,7 @@ export default function Plans() {
           <p className="plan-note">{yearly ? "About $37.42 a month" : "Or $449 a year, about two months free"}</p>
           <ul>
             <li>✓ 300 designs a month</li>
-            <li>✓ Fastest results, priority queue</li>
-            <li>✓ Replace one item and redesign</li>
+            <li>✓ Lowest cost per design, about 15 cents each on monthly billing</li>
             <li>✓ Commercial use for your business</li>
             <li>✓ Everything in Gold</li>
           </ul>
@@ -107,7 +106,7 @@ export default function Plans() {
         </div>
       </div>
       <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 14, marginTop: 22, lineHeight: 1.65 }}>
-        Secure checkout by Stripe. Prices in Canadian dollars at checkout. Sign in first so your designs are added to your account. No weekly plans. No trial traps. Cancel anytime.
+        Secure checkout by Stripe. Prices in Canadian dollars at checkout. Sign in first with the email you want your plan added to. Saved projects stay on the device you saved them on and do not sync to other devices yet. No weekly plans. No trial traps. Cancel anytime.
       </p>
     </section>
   );

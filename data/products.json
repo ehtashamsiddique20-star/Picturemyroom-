@@ -1048,5 +1048,213 @@
     "look": "multicolour abstract bohemian shapes unframed art print",
     "checked": "2026-12-03",
     "available": false
+  },
+  {
+    "id": "202612300101",
+    "piece": "Rug",
+    "styles": [
+      "South Asian",
+      "Traditional"
+    ],
+    "name": "1PC Soft Burgundy Gold Ornate Frame Persian Style Area Rug, Warms Up the Ambiance of Any Room, Low Maintenance and Easy Care, Suits Patio, Entryway, Dorm, Hallway, Living Room, Bedroom, Dining Room",
+    "brand": "Astoria Grand",
+    "price": 103.99,
+    "currency": "CAD",
+    "retailer": "Wayfair",
+    "image": "https://assets.wfcdn.com/im/43967415/resize-h400-w400%5Ecompr-r85/5213/521345550/1PC+Soft+Burgundy+Gold+Ornate+Frame+Persian+Style+Area+Rug%2C+Warms+Up+the+Ambiance+of+Any+Room%2C+Low+Maintenance+and+Easy+Care%2C+Suits+Patio%2C+Entryway%2C+Dorm%2C+Hallway%2C+Living+Room%2C+Bedroom%2C+Dining+Room-54238807.jpg",
+    "url": "https://www.wayfair.ca/Astoria-Grand--1PC-Soft-Burgundy-Gold-Ornate-Frame-Persian-Style-Area-Rug-Warms-Up-the-Ambiance-of-Any-Room-Low-Maintenance-and-Easy-Care-Suits-Patio-Entryway-Dorm-Hallway-Living-Room-Bedroom-Dining-Room-HDOV6850-L167-K~C124207984.html?refid=FBGTCADPA446-C124207984_54238807&PiID%5B%5D=54238807",
+    "colour": "burgundy",
+    "look": "burgundy gold ornate frame Persian style patterned area rug",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300102",
+    "piece": "Rug",
+    "styles": [
+      "South Asian",
+      "Traditional",
+      "Budget-friendly"
+    ],
+    "name": "RIDSTIG Rug, flatwoven, off-white/red, 170x240 cm",
+    "brand": "IKEA",
+    "price": 79.99,
+    "currency": "CAD",
+    "retailer": "IKEA",
+    "image": "https://www.ikea.com/ca/en/images/products/ridstig-rug-flatwoven-off-white-red__1377913_pe961021_s5.jpg?f=s",
+    "url": "https://www.ikea.com/ca/en/p/ridstig-rug-flatwoven-off-white-red-90575300/",
+    "colour": "red",
+    "look": "off-white flatwoven cotton rug with vivid red stripe pattern",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300103",
+    "piece": "Rug",
+    "styles": [
+      "Warm Minimalist"
+    ],
+    "name": "STRÖG Rug, flatwoven, natural, 155x220 cm",
+    "brand": "IKEA",
+    "price": 129,
+    "currency": "CAD",
+    "retailer": "IKEA",
+    "image": "https://www.ikea.com/ca/en/images/products/stroeg-rug-flatwoven-natural__1080026_pe857825_s5.jpg?f=s",
+    "url": "https://www.ikea.com/ca/en/p/stroeg-rug-flatwoven-natural-70527051/",
+    "colour": "natural",
+    "look": "natural woven jute flatwoven rug",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300104",
+    "piece": "Rug",
+    "styles": [
+      "Contemporary",
+      "Modern Minimalist"
+    ],
+    "name": "LOKBYTE Rug, flatwoven, dark blue/light beige, 200x300 cm",
+    "brand": "IKEA",
+    "price": 199,
+    "currency": "CAD",
+    "retailer": "IKEA",
+    "image": "https://www.ikea.com/ca/en/images/products/lokbyte-rug-flatwoven-dark-blue-light-beige__1468874_pe996320_s5.jpg?f=s",
+    "url": "https://www.ikea.com/ca/en/p/lokbyte-rug-flatwoven-dark-blue-light-beige-70621794/",
+    "colour": "blue",
+    "look": "dark blue flatwoven cotton rug with herringbone pattern and fringes",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300105",
+    "piece": "Rug",
+    "styles": [
+      "South Asian",
+      "Budget-friendly"
+    ],
+    "name": "ÄRENDE Rug, high pile, orange, 120x180 cm",
+    "brand": "IKEA",
+    "price": 69.99,
+    "currency": "CAD",
+    "retailer": "IKEA",
+    "image": "https://www.ikea.com/ca/en/images/products/aerende-rug-high-pile-orange__1520909_pe1013027_s5.jpg?f=s",
+    "url": "https://www.ikea.com/ca/en/p/aerende-rug-high-pile-orange-90628841/",
+    "colour": "orange",
+    "look": "orange high pile shaggy rug",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300201",
+    "piece": "Wall art",
+    "styles": [
+      "South Asian",
+      "Traditional"
+    ],
+    "name": "Indian Art Rajasthani Folklore tales II - Indian Art Framed Canvas Print Wall Art",
+    "brand": "Winston Porter",
+    "price": 279.99,
+    "currency": "CAD",
+    "retailer": "Wayfair",
+    "image": "https://assets.wfcdn.com/im/06407715/resize-h800-w800%5Ecompr-r85/2855/285533682/Indian+Art+Rajasthani+Folklore+tales+II+-+Indian+Art+Framed+Canvas+Print+Wall+Art-398321393-442273071.jpg",
+    "url": "https://www.wayfair.ca/decor-pillows/pdp/winston-porter-indian-art-rajasthani-folklore-tales-ii-indian-art-wall-art-c111209172.html",
+    "colour": "orange",
+    "look": "orange and black framed Indian Rajasthani folklore canvas wall art with two women in traditional dress, trees and cows",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300202",
+    "piece": "Wall art",
+    "styles": [
+      "South Asian",
+      "Contemporary"
+    ],
+    "name": "Indian Art Lotus Temple - Indian Art Wall Art",
+    "brand": "Ebern Designs",
+    "price": 51.99,
+    "currency": "CAD",
+    "retailer": "Wayfair",
+    "image": "https://assets.wfcdn.com/im/50484190/resize-h400-w400%5Ecompr-r85/2845/284577480/Indian+Art+Lotus+Temple+-+Indian+Art+Wall+Art-1410206911-1410206887.jpg",
+    "url": "https://www.wayfair.ca/Ebern-Designs--Indian-Art-Lotus-Temple-Indian-Art-Wall-Art-X222265042-L1318-K~C111156149.html?refid=FBGTCADPA446-C111156149_1410206887_1410206911&PiID%5B%5D=1410206887&PiID%5B%5D=1410206911",
+    "colour": "blue",
+    "look": "canvas wall art of white Lotus Temple with blue sky and pale flowers",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300203",
+    "piece": "Wall art",
+    "styles": [
+      "Traditional",
+      "Contemporary"
+    ],
+    "name": "BLODFLÄDER Picture, The Seine at Giverny, 118x78 cm",
+    "brand": "IKEA",
+    "price": 89,
+    "currency": "CAD",
+    "retailer": "IKEA",
+    "image": "https://www.ikea.com/ca/en/images/products/blodflaeder-picture-the-seine-at-giverny__1416100_pe975444_s5.jpg?f=s",
+    "url": "https://www.ikea.com/ca/en/p/blodflaeder-picture-the-seine-at-giverny-20601915/?reviews_redesign=a",
+    "colour": "green",
+    "look": "framed canvas picture The Seine at Giverny with muted green trees and walnut effect frame",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300204",
+    "piece": "Wall art",
+    "styles": [
+      "Scandinavian",
+      "Budget-friendly"
+    ],
+    "name": "GRÖNMES Picture, checkered flower, 56x56 cm",
+    "brand": "IKEA",
+    "price": 24.99,
+    "currency": "CAD",
+    "retailer": "IKEA",
+    "image": "https://www.ikea.com/ca/en/images/products/groenmes-picture-checkered-flower__1515784_pe1011590_s5.jpg?f=s",
+    "url": "https://www.ikea.com/ca/en/p/groenmes-picture-checkered-flower-70624009/",
+    "colour": "green",
+    "look": "green checkered flower leaf canvas picture on white",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300205",
+    "piece": "Wall art",
+    "styles": [
+      "Modern Minimalist",
+      "Budget-friendly"
+    ],
+    "name": "PJÄTTERYD Picture, moonlight, 50x70 cm",
+    "brand": "IKEA",
+    "price": 24.99,
+    "currency": "CAD",
+    "retailer": "IKEA",
+    "image": "https://www.ikea.com/ca/en/images/products/pjaetteryd-picture-moonlight__1383882_pe962717_s5.jpg?f=s",
+    "url": "https://www.ikea.com/ca/en/p/pjaetteryd-picture-moonlight-50554502/",
+    "colour": "black",
+    "look": "black canvas picture with silver moon",
+    "checked": "2026-12-30",
+    "available": true
+  },
+  {
+    "id": "202612300106",
+    "piece": "Rug",
+    "styles": [
+      "Scandinavian"
+    ],
+    "name": "LÄTTBETONG Rug flatwoven, in/outdoor, beige/light brown, 160x230 cm",
+    "brand": "IKEA",
+    "price": 119,
+    "currency": "CAD",
+    "retailer": "IKEA",
+    "image": "https://www.ikea.com/ca/en/images/products/laettbetong-rug-flatwoven-in-outdoor-beige-light-brown__1461201_pe994097_s5.jpg?f=s",
+    "url": "https://www.ikea.com/ca/en/p/laettbetong-rug-flatwoven-in-outdoor-beige-light-brown-10595712/",
+    "colour": "beige",
+    "look": "beige and light brown flatwoven rug",
+    "checked": "2026-12-30",
+    "available": true
   }
 ]

@@ -14,7 +14,7 @@ export default function Privacy() {
       <style>{`.pt{border-collapse:collapse;width:100%;margin:12px 0}.pt th,.pt td{border:1px solid rgba(59,35,20,.18);padding:8px 10px;text-align:left;vertical-align:top;font-size:15px}.shortbox{background:#f4ecdd;border:1px solid rgba(59,35,20,.15);border-radius:20px;padding:16px 18px;margin:18px 0}`}</style>
       <Breadcrumbs items={[{ name: "Home", path: "/" }, { name: "Privacy", path: "/privacy" }]} />
       <h1>Privacy Policy and Affiliate Disclosure</h1>
-      <p><em>Operated by Picture My Room · Effective December 6, 2026 · Last updated December 6, 2026</em></p>
+      <p><em>Operated by Picture My Room · Effective December 6, 2026 · Last updated December 30, 2026</em></p>
       <p><em>Privacy contact: contact@picturemyroom.com · Nova Scotia, Canada · Website: picturemyroom.com</em></p>
       <p>
         PictureMyRoom is an AI powered interior design service. You upload a photo of a room, the service
@@ -120,7 +120,7 @@ export default function Privacy() {
         feature. For users in the United Kingdom and the European Economic Area, we rely on performance of a
         contract (providing the Service and your subscription), our legitimate interests in running, securing,
         and improving the Service and in earning affiliate commissions, balanced against your rights, your
-        consent for non essential cookies and for marketing where consent is required, and legal obligations
+        consent for Google Analytics and for marketing where consent is required, and legal obligations
         where the law requires processing.
       </p>
 
@@ -160,23 +160,34 @@ export default function Privacy() {
       </p>
 
       <h3>9. Cookies and analytics</h3>
-      <p>We, our analytics providers, and affiliate networks use cookies and similar technology (pixels, tags, local storage, and mobile identifiers) on the website and app. We use Google Analytics 4 to count visits and understand which pages and features people use. Google Analytics uses cookies and collects device and usage data, and we have turned on IP anonymisation.</p>
+      <p>We, our analytics providers, and affiliate networks use cookies and similar technology (pixels, tags, local storage, and mobile identifiers) on the website and app. We use Google Analytics 4 to count visits and understand which pages and features people use. Google Analytics does not load until you choose &ldquo;Accept analytics&rdquo; in the banner on the website. If you choose &ldquo;Decline&rdquo;, Google Analytics stays off, and PictureMyRoom works as normal either way. When Google Analytics does load, it uses cookies and collects device and usage data, and we ask it to anonymise IP addresses.</p>
+      <p>
+        Your banner choice is saved in your browser&rsquo;s local storage on that device, so the banner does
+        not ask on every visit. The saved choice is not a cookie and it is not sent to Google. You can
+        change your choice at any time with the &ldquo;Cookie choices&rdquo; button in the website footer, which
+        opens the banner again. Clearing your browser&rsquo;s site data for PictureMyRoom also removes the saved
+        choice, and the banner will ask again on your next visit while Google Analytics stays off until you
+        accept. If you change from accept to decline, Google Analytics is stopped from sending further data
+        from that browser and we delete the Google Analytics cookies we can reach on this site. Data that
+        was already sent before you changed your mind is kept as described in Section 12.
+      </p>
       <table className="pt">
         <thead><tr><th>Type</th><th>What it does</th><th>Choice</th></tr></thead>
         <tbody>
           <tr><td>Strictly necessary</td><td>Sign in, security, load balancing, remembering privacy choices, and checkout with Stripe</td><td>Always on, because the Service will not work without these</td></tr>
           <tr><td>Functional</td><td>Remembers language, region, saved display choices, and recent rooms</td><td>Can be disabled in your browser or device settings. Some features may not work</td></tr>
-          <tr><td>Analytics</td><td>Counts visits and feature use and measures performance so we can fix and improve the Service</td><td>Consent where required. You can also block analytics cookies in your browser</td></tr>
-          <tr><td>Affiliate and attribution</td><td>Records that a click or purchase came from PictureMyRoom, through Skimlinks and network cookies</td><td>Block or delete in your browser. Buying direct also avoids it</td></tr>
+          <tr><td>Analytics</td><td>Google Analytics counts visits and feature use and measures performance so we can fix and improve the Service</td><td>Off until you choose &ldquo;Accept analytics&rdquo; in the banner. Declining keeps it off. Change your choice at any time with &ldquo;Cookie choices&rdquo; in the footer, or block analytics cookies in your browser</td></tr>
+          <tr><td>Affiliate and attribution</td><td>Records that a click or purchase came from PictureMyRoom, through Skimlinks and network cookies</td><td>The analytics banner does not control this. Block or delete in your browser. Buying direct also avoids it</td></tr>
         </tbody>
       </table>
       <p>
-        Where the law requires consent for non essential cookies, including in the United Kingdom and for many
-        users in Canada and Québec, we will ask for it before setting them and will respect a refusal. You can
-        change your choices at any time in your browser or device settings. Browser &ldquo;Do Not Track&rdquo; signals are
-        not currently responded to separately because there is no common standard for them. Our cookie controls
-        are the way to express that choice. Third party cookies set on retailer sites are controlled by those
-        retailers.
+        The banner controls Google Analytics only. It does not switch off strictly necessary technology,
+        functional storage, Skimlinks, or affiliate attribution, which are covered by the choices in the
+        table above and in Section 7. You can also change your choices at any time in your browser or device
+        settings. Browser &ldquo;Do Not Track&rdquo; signals are not currently responded to separately because there
+        is no common standard for them. The banner, the footer &ldquo;Cookie choices&rdquo; button, and your browser
+        settings are the ways to express that choice. Third party cookies set on retailer sites are
+        controlled by those retailers.
       </p>
 
       <h3>10. Who we share personal information with</h3>
@@ -228,8 +239,8 @@ export default function Privacy() {
         <thead><tr><th>Information</th><th>How long we keep it</th></tr></thead>
         <tbody>
           <tr><td>Account information</td><td>While your account is open, then deleted or de identified within 90 days of closure, except records we must keep by law</td></tr>
-          <tr><td>Uploaded photos</td><td>While saved in your account. Deleted when you delete the item or close your account, and removed from backups within 90 days</td></tr>
-          <tr><td>Generated designs, lists, and favourites</td><td>While saved in your account, until you delete them or close your account, then as for uploads above</td></tr>
+          <tr><td>Uploaded photos</td><td>Sent to our image provider to create your design. If you save a project, a copy stays in your browser on that device until you delete it or clear browser data. It is not stored in your account</td></tr>
+          <tr><td>Generated designs, lists, and favourites</td><td>Saved projects stay in your browser on the device you saved them on. They do not sync to other devices yet. Delete them in the Studio or clear your browser data to remove them</td></tr>
           <tr><td>Payment and billing records</td><td>Transaction records, not full card numbers, kept for 7 years for tax and accounting, as Canadian law typically requires</td></tr>
           <tr><td>Affiliate click and order reports</td><td>Kept for 24 months for commission reconciliation and fraud checks, then aggregated or deleted</td></tr>
           <tr><td>Support messages</td><td>Kept for 24 months after the matter closes, then deleted or de identified</td></tr>
