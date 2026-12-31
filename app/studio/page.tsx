@@ -249,6 +249,7 @@ export default function Studio() {
   const [marking, setMarking] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const [resultDims, setResultDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [embeddedCount, setEmbeddedCount] = useState<number | null>(null);
   // Signed in account, used to key saved projects on this device.
   const [account, setAccount] = useState<{ id: string; email: string } | null>(null);
   // One finished design has one settings fingerprint. Changing any
@@ -641,6 +642,7 @@ export default function Studio() {
       );
       const pickMap = picksRecord(accepted);
       setResult(data.image);
+      setEmbeddedCount(typeof data.embeddedCount === "number" ? data.embeddedCount : null);
       setResultDims({ w: Number(data.imageWidth) || 0, h: Number(data.imageHeight) || 0 });
       setResultStyle(effectiveStyle);
       setStyle(effectiveStyle);
@@ -738,6 +740,7 @@ export default function Studio() {
     probe.onload = () => setPhotoDims({ w: probe.naturalWidth, h: probe.naturalHeight });
     probe.src = project.photo;
     setResultDims({ w: 0, h: 0 });
+    setEmbeddedCount(null);
     setBuyOpen(false);
     setMatches([]);
     setMatchDone(false);
@@ -935,7 +938,7 @@ export default function Studio() {
             onClick={() => runDesign({ engine: "bria-exact" })}
             style={{ marginTop: 12 }}
           >
-            Bria Exact test · about US$0.08
+            Bria Exact test · about US$0.45
           </button>
         ) : null}
         <span id="generate-help-text" className="sr-only">{photo ? "Creates your design from your photo, style and budget." : "Add a photo first to start."}</span>
@@ -1078,6 +1081,7 @@ export default function Studio() {
               </div>
               <figcaption>
                 After: {resultStyle ?? style}. Shop {shoppingPieces.length} pieces, numbers 1 to {shoppingPieces.length}.
+                {embeddedCount !== null ? ` Bria embedded ${embeddedCount} of ${shoppingPieces.length} exact pieces.` : ""}
                 {marking
                   ? " Marking the numbers on your picture now."
                   : locatedCount === shoppingPieces.length
