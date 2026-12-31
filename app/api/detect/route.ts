@@ -10,7 +10,14 @@ import catalogue from "../../../data/products.json";
 // the real catalogue, so this cannot be used as a general detector.
 export const maxDuration = 60;
 
+const CATALOGUE_BY_ID = new Map(
+  (catalogue as any[])
+    .filter((p) => p.available !== false)
+    .map((p) => [String(p.id), p])
+);
+
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
   let body: any;
   try {
     body = await req.json();
@@ -28,11 +35,7 @@ export async function POST(req: NextRequest) {
   if (!isAllowedDesignImageUrl(imageUrl))
     return NextResponse.json({ error: "That picture could not be marked." }, { status: 400 });
 
-  const catalogueById = new Map(
-    (catalogue as any[])
-      .filter((p) => p.available !== false)
-      .map((p) => [String(p.id), p])
-  );
+  const catalogueById = CATALOGUE_BY_ID;
   const seen = new Set<string>();
   const picks: PlanPickInput[] = Array.isArray(body?.picks)
     ? body.picks
@@ -67,7 +70,9 @@ export async function POST(req: NextRequest) {
   const missing = picks
     .map((p) => p.piece)
     .filter((piece) => !hotspots.some((h) => h.piece === piece));
-  console.log(`[detect] route returned=${hotspots.length} of=${picks.length}`);
+  console.info(
+    `[detect] route returned=${hotspots.length} of=${picks.length} totalMs=${Date.now() - startedAt}`
+  );
   return NextResponse.json({
     hotspots,
     requested: picks.length,
