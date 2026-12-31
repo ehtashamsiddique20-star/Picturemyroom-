@@ -15,6 +15,7 @@ import {
 import { finishDesign, reserveDesign } from "../../guardrails";
 import { roomPreservationPrompt, styleDefinition, stylePrompt, transformationPrompt } from "../../style-definitions";
 import catalogue from "../../../data/products.json";
+import { canonicalPicks } from "../../design-state";
 
 // Allow up to 120s: Seedream gets the first share of the render
 // budget, Flux multi the next, single keeps the rest.
@@ -191,6 +192,19 @@ export async function POST(req: NextRequest) {
       usage: reservation.usage,
       renderMode: outcome.mode,
       referenceCount: outcome.referenceCount,
+      // The client must number and shop from the picks the server
+      // actually accepted and rendered around, never from its own
+      // requested list. A dropped pick can no longer keep a number.
+      acceptedPicks: canonicalPicks(
+        validPicks.map((pick) => ({
+          piece: pick.piece,
+          productId: pick.productId || "",
+          name: pick.name || "",
+          look: pick.look || "",
+          colour: pick.colour,
+        }))
+      ),
+      referenceProductIds: refs.map((ref) => ref.pick.productId),
     });
   } catch (err) {
     if (err instanceof RenderServiceError) return fail(err.message, err.status);
