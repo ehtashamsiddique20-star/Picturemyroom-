@@ -44,10 +44,10 @@ export const STYLES: StylePage[] = [
       "Save on side tables and wall art. Simple second hand wood pieces often fit this style perfectly.",
       "Set one total budget in PictureMyRoom, such as $500, $1,000 or $2,000, and the plan stays inside that ceiling.",
     ],
-    how: "Upload your room photo, choose Warm Minimalist in the Studio and set your total budget. PictureMyRoom redesigns your actual room, keeping the walls, windows and layout. Tap any numbered item to see the exact product in your design first, with similar alternatives clearly labelled after it.",
+    how: "Upload your room photo, choose Warm Minimalist in the Studio and set your total budget. PictureMyRoom redesigns your actual room, keeping the walls, windows and layout. Tap any numbered item to see the exact planned product first when style compatible, or a labelled closest real match.",
     faqs: [
       { q: "Is warm minimalist good for a small living room?", a: "Yes. Light colours, low furniture and clear floor space make a small room feel larger. Keep a clear walking path and let the rug sit under the front legs of the sofa." },
-      { q: "Can I keep my current sofa in a warm minimalist redesign?", a: "Yes. Tell PictureMyRoom what to keep and the redesign works around it. Your first 5 designs are free with no account." },
+      { q: "Can I keep my current sofa in a warm minimalist redesign?", a: "Yes. Tell PictureMyRoom what to keep and the redesign works around it. Your first 2 designs are free with no account." },
       { q: "What colours should I avoid in warm minimalist rooms?", a: "Avoid cold blue grey on large pieces. Choose warm neutrals instead, then add one deeper warm accent in small items you can change easily." },
     ],
   },
@@ -72,11 +72,11 @@ export const STYLES: StylePage[] = [
       "One good patterned rug carries the style further than several small decorative pieces.",
       "Second hand wood furniture often suits this style well and keeps the total inside your budget.",
     ],
-    how: "Upload your room photo, choose South Asian in the Studio and set your budget. PictureMyRoom keeps your real walls, windows and layout, then builds the design around real products. Tap a numbered item to see the exact product in your design first and honest alternatives after it.",
+    how: "Upload your room photo, choose South Asian in the Studio and set your budget. PictureMyRoom keeps your real walls, windows and layout, then builds the design around real products. Tap a numbered item to see the exact planned product first when style compatible, or a labelled closest real match and honest alternatives after it.",
     faqs: [
       { q: "How do I use rich colour without making the room feel dark?", a: "Keep one large surface calm, such as the sofa or the walls. Then layer colour in the rug, cushions and art. Good warm lighting in the corners keeps the room bright." },
       { q: "Does South Asian style work in a rental home?", a: "Yes. Cushions, rugs, curtains, lamps and art carry the style without paint or permanent changes. Tell PictureMyRoom your room is a rental and keep the pieces you own." },
-      { q: "Can I see my own room in South Asian style for free?", a: "Yes. Your first 5 designs are free with no account. A free account then gives you 2 designs a week." },
+      { q: "Can I see my own room in South Asian style for free?", a: "Yes. Your first 2 designs are free with no account. A free account then gives you 1 design a week." },
     ],
   },
   {
@@ -100,7 +100,7 @@ export const STYLES: StylePage[] = [
       "Flat pack storage with clean fronts gives the modern look at a fair price.",
       "Set your total budget first. PictureMyRoom plans the whole room inside that ceiling.",
     ],
-    how: "Upload a photo, choose Modern in the Studio and set your budget. Your room keeps its real shape while the furniture, colours and lighting change. Tap any numbered piece to shop the exact product in your design first.",
+    how: "Upload a photo, choose Modern in the Studio and set your budget. Your room keeps its real shape while the furniture, colours and lighting change. Tap any numbered piece to shop the exact planned product first when style compatible, or a labelled closest real match.",
     faqs: [
       { q: "What is the difference between modern and minimalist design?", a: "Modern design uses clean lines and open space but still allows comfort and one accent colour. Minimalist design goes further and removes almost everything that is not needed." },
       { q: "Is modern style good for families with children?", a: "Yes, with the right fabric. Choose a washable or stain resistant sofa cover, rounded table edges and closed storage for toys." },
@@ -132,7 +132,7 @@ export const STYLES: StylePage[] = [
     faqs: [
       { q: "Does Scandinavian style work in a dark room?", a: "Yes. It was made for low light. Pale walls, light wood and layered lamps brighten the room, and mirrors can bounce window light further." },
       { q: "How do I stop a Scandinavian room feeling plain?", a: "Add texture. Wool, linen, woven baskets and wood grain give depth while the colours stay calm. One muted accent colour helps too." },
-      { q: "Can I try Scandinavian style on my room for free?", a: "Yes. Your first 5 PictureMyRoom designs are free with no account and no card." },
+      { q: "Can I try Scandinavian style on my room for free?", a: "Yes. Your first 2 PictureMyRoom designs are free with no account and no card." },
     ],
   },
   {
@@ -156,7 +156,7 @@ export const STYLES: StylePage[] = [
       "Spend on the rug and seating comfort. Save on decor by collecting slowly.",
       "Tell PictureMyRoom your total budget and it will present options that fit, including labelled second hand finds at lower budgets.",
     ],
-    how: "Upload your room photo, choose Boho in the Studio and set your budget. See your real room layered and relaxed, then tap any numbered item to shop the exact product in your design first.",
+    how: "Upload your room photo, choose Boho in the Studio and set your budget. See your real room layered and relaxed, then tap any numbered item to shop the exact planned product first when style compatible, or a labelled closest real match.",
     faqs: [
       { q: "How do I keep boho style from looking messy?", a: "Repeat a few colours across the room and give every object a home. Layered is good. Random piles are not. Baskets and closed storage keep the calm." },
       { q: "Is boho style good for renters?", a: "Yes. Rugs, textiles, plants and freestanding furniture carry the style with no permanent changes to the home." },
@@ -188,7 +188,7 @@ export const STYLES: StylePage[] = [
     faqs: [
       { q: "What is modern farmhouse style?", a: "It keeps farmhouse warmth, wood and comfort, with cleaner lines and less decoration. The room feels calm and practical rather than themed." },
       { q: "Does farmhouse style work in a city apartment?", a: "Yes. Warm wood, neutral textiles and sturdy simple furniture bring the feeling without needing a country house." },
-      { q: "Can I keep my wood furniture in a farmhouse redesign?", a: "Yes. Tell PictureMyRoom what to keep and the design will work around your pieces. Your first 5 designs are free." },
+      { q: "Can I keep my wood furniture in a farmhouse redesign?", a: "Yes. Tell PictureMyRoom what to keep and the design will work around your pieces. Your first 2 designs are free." },
     ],
   },
   {
@@ -216,7 +216,7 @@ export const STYLES: StylePage[] = [
     faqs: [
       { q: "How do I mix mid century pieces with furniture I own?", a: "Keep your largest piece neutral, then add mid century shape in a chair, side table or lamp. Warm wood tones help old and new pieces sit together." },
       { q: "Is mid century modern comfortable for daily living?", a: "Yes. Choose deeper seat cushions and good fabric on the sofa, and let the classic shapes show in chairs, tables and storage." },
-      { q: "Can I preview mid century modern in my room free?", a: "Yes. Your first 5 designs are free with no account. A free account then gives you 2 designs a week." },
+      { q: "Can I preview mid century modern in my room free?", a: "Yes. Your first 2 designs are free with no account. A free account then gives you 1 design a week." },
     ],
   },
   {
@@ -240,7 +240,7 @@ export const STYLES: StylePage[] = [
       "Pale washable covers refresh existing seating without buying a new sofa.",
       "Set your total budget in PictureMyRoom and the room plan stays inside it, with real prices shown.",
     ],
-    how: "Upload a photo, choose Coastal in the Studio and set your budget. See your real room bright and relaxed, then tap any numbered item to shop the exact product in your design first.",
+    how: "Upload a photo, choose Coastal in the Studio and set your budget. See your real room bright and relaxed, then tap any numbered item to shop the exact planned product first when style compatible, or a labelled closest real match.",
     faqs: [
       { q: "How do I get coastal style without beach themed decor?", a: "Use colour and texture instead of objects. Sand, white, soft blue, jute and linen give the feeling without signs or shells." },
       { q: "Is coastal style practical with children and pets?", a: "Yes, with washable pale covers and a rug that hides everyday marks. Natural fibres are forgiving in busy homes." },
@@ -272,7 +272,7 @@ export const STYLES: StylePage[] = [
     faqs: [
       { q: "How do I stop an industrial room feeling cold?", a: "Add warm wood, cream textiles, a rug with soft pile and warm lamps in the corners. Contrast is what makes the style comfortable." },
       { q: "Does industrial style work in a small apartment?", a: "Yes. Slim black metal frames and open shelving keep the room feeling open while adding character." },
-      { q: "Can I try industrial style on my room for free?", a: "Yes. Your first 5 designs are free with no account and no card required." },
+      { q: "Can I try industrial style on my room for free?", a: "Yes. Your first 2 designs are free with no account and no card required." },
     ],
   },
 ];

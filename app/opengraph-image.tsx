@@ -20,7 +20,7 @@ export default function OpenGraphImage() {
           Your room, beautifully redesigned in about a minute.
         </div>
         <div style={{ fontSize: 29, lineHeight: 1.35, marginTop: 26, color: "#7a6353", fontFamily: "Arial, sans-serif", maxWidth: 930 }}>
-          Upload one photo. Shop real furniture matched to the design, inside your budget. First 5 designs free.
+          Upload one photo. Shop real furniture matched to the design, inside your budget. First 2 designs free.
         </div>
         <div style={{ marginTop: 34, display: "flex" }}>
           <div style={{ background: "#b5651d", color: "#ffffff", borderRadius: 999, padding: "15px 34px", fontSize: 27, fontWeight: 700, fontFamily: "Arial, sans-serif" }}>

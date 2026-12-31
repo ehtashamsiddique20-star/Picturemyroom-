@@ -45,7 +45,7 @@ export default function Plans() {
           <span className="kicker">Plans</span>
           <h2>Simple plans, honest prices</h2>
         </div>
-        <p>Start with 5 free designs and no account. Upgrade only when you need more rooms and saved projects.</p>
+        <p>Start with 2 free designs and no account. Upgrade only when you need more rooms and saved projects.</p>
       </div>
       <div style={{ textAlign: "center", margin: "4px 0 26px" }}>
         <div className="billing-toggle" role="group" aria-label="Billing period">
@@ -63,8 +63,8 @@ export default function Plans() {
           <div><span className="plan-price">$0</span> <span className="plan-per">forever</span></div>
           <p className="plan-note">For trying your first rooms</p>
           <ul>
-            <li>✓ 5 free trial designs, no account</li>
-            <li>✓ Then 2 designs a week with a free account</li>
+            <li>✓ 2 free trial designs, no account</li>
+            <li>✓ Then 1 design a week with a free account</li>
             <li>✓ Real product matching included</li>
             <li>✓ Keep your own furniture</li>
             <li>✓ No watermark and no card needed</li>
