@@ -3,6 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import SavedProjects from "./SavedProjects";
 import type { SavedProject } from "./saved-projects";
+import {
+  canonicalPicks,
+  exactFirstIsHonest,
+  forcedContextKey,
+  picksRecord,
+  reconcileHotspots,
+  settingsFingerprint,
+  type DesignSettings,
+} from "../design-state";
 
 const STYLES = [
   "Warm Minimalist", "South Asian", "Modern", "Scandinavian", "Boho",
@@ -87,6 +96,7 @@ async function authHeaders(): Promise<Record<string, string>> {
 }
 
 type PlanPick = {
+  n?: number;
   piece: string;
   productId: string;
   name: string;
@@ -226,6 +236,48 @@ export default function Studio() {
   const [resultDims, setResultDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   // Signed in account, used to key saved projects on this device.
   const [account, setAccount] = useState<{ id: string; email: string } | null>(null);
+  // One finished design has one settings fingerprint. Changing any
+  // option after a design marks that design as previous settings
+  // instead of silently mixing new options with old picks and numbers.
+  const [resultFingerprint, setResultFingerprint] = useState<string | null>(null);
+  const [forcedContext, setForcedContext] = useState<string | null>(null);
+  const runToken = useRef(0);
+  const markToken = useRef(0);
+  const matchToken = useRef(0);
+
+  function currentSettings(styleOverride?: string): DesignSettings {
+    return {
+      photoKey: photo ? `${photo.length}:${photo.slice(-48)}` : "",
+      style: styleOverride ?? style,
+      budget,
+      country,
+      roomType,
+      keep,
+      remove,
+      notes,
+      colours,
+      dimensions: `${dimL}x${dimW}x${dimH}`,
+      smallRoom,
+    };
+  }
+
+  // Any option change invalidates in flight marking and matching, and
+  // closes the buy panel so a previous design product can never sit
+  // under a new piece heading. Style, budget, room and country also
+  // clear forced replacements from the old settings.
+  function optionChanged(clearForced: boolean) {
+    markToken.current += 1;
+    matchToken.current += 1;
+    setMarking(false);
+    setBuyOpen(false);
+    setMatches([]);
+    setMatchDone(false);
+    setMatchLoading(false);
+    if (clearForced) {
+      setForcedPicks({});
+      setForcedContext(null);
+    }
+  }
 
   useEffect(() => {
     (async () => {
@@ -261,7 +313,8 @@ export default function Studio() {
       const probe = new Image();
       probe.onload = () => setPhotoDims({ w: probe.naturalWidth, h: probe.naturalHeight });
       probe.src = url;
-      setPhoto(url); setResult(null); setResultDims({ w: 0, h: 0 }); setResultStyle(null); setError(null); setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); setPlanPicks({}); setForcedPicks({}); }
+      runToken.current += 1; optionChanged(true);
+      setPhoto(url); setResult(null); setResultDims({ w: 0, h: 0 }); setResultStyle(null); setResultFingerprint(null); setError(null); setHotspots([]); setPlanPicks({}); setPiece(PIECES[0]); setMatchStyle(style); }
   }
 
   // Marking numbers is a separate step after the design arrives, with
@@ -272,7 +325,8 @@ export default function Studio() {
   // before the visitor is asked to tap anything. Results merge by
   // piece, so a retry can only add numbers, never lose one already
   // marked. Tash, 2026-12-30: exact products, no numbers on picture.
-  async function markNumbers(image: string, picks: PlanPick[], w: number, h: number) {
+  async function markNumbers(image: string, picks: PlanPick[], w: number, h: number, token = ++markToken.current) {
+    picks = canonicalPicks(picks);
     if (!picks.length) return;
     setMarking(true);
     setMarkFailed(false);
@@ -291,6 +345,7 @@ export default function Studio() {
       w = dims.w;
       h = dims.h;
     }
+    if (token !== markToken.current) return;
     if (w && h) setResultDims({ w, h });
     const byPiece = new Map<string, Hotspot>();
     try {
@@ -303,27 +358,30 @@ export default function Studio() {
             body: JSON.stringify({ imageUrl: image, picks, imageWidth: w, imageHeight: h }),
           });
           const data = await res.json().catch(() => null);
-          const hs: Hotspot[] = Array.isArray(data?.hotspots) ? data.hotspots : [];
+          if (token !== markToken.current) return;
+          const hs: Hotspot[] = reconcileHotspots(
+            Array.isArray(data?.hotspots) ? data.hotspots : [],
+            picks
+          );
           for (const spot of hs) byPiece.set(spot.piece, spot);
           if (byPiece.size >= picks.length) break;
         } catch {
           // The automatic retry below covers a dropped request.
         }
       }
-      const merged = Array.from(byPiece.values()).sort((a, b) => a.n - b.n);
+      if (token !== markToken.current) return;
+      const merged = reconcileHotspots(Array.from(byPiece.values()), picks);
       if (merged.length) {
-        setHotspots((current) => {
-          const all = new Map(current.map((spot) => [spot.piece, spot]));
-          for (const spot of merged) all.set(spot.piece, spot);
-          return Array.from(all.values()).sort((a, b) => a.n - b.n);
-        });
+        setHotspots((current) =>
+          reconcileHotspots([...reconcileHotspots(current, picks), ...merged], picks)
+        );
         setPiece(merged[0].piece);
         setMarkFailed(merged.length < picks.length);
       } else {
         setMarkFailed(true);
       }
     } finally {
-      setMarking(false);
+      if (token === markToken.current) setMarking(false);
     }
   }
 
@@ -335,6 +393,7 @@ export default function Studio() {
   // the Change this item area overrides the design style; in that case no
   // pick is forced, because the pick belongs to the design's own style.
   async function loadMatches(forPiece: string, hotspot?: Hotspot, pickId?: string, styleOverride?: string) {
+    const token = ++matchToken.current;
     setMatchLoading(true);
     setMatches([]);
     setMatchDone(false);
@@ -353,7 +412,24 @@ export default function Studio() {
         body: JSON.stringify({ piece: forPiece, style: effectiveStyle, country, colour, pickId: usePick }),
       });
       const data = await res.json();
-      const products = Array.isArray(data?.products) ? data.products : [];
+      if (token !== matchToken.current) return;
+      let products: MatchProduct[] = Array.isArray(data?.products) ? data.products : [];
+      // Never claim exact for a stale or wrong first product. Move the
+      // planned product first when present, otherwise relabel honestly.
+      if (usePick && products.length && !exactFirstIsHonest(products, usePick)) {
+        const exact = products.find((product) => product.id === usePick);
+        products = exact
+          ? [
+              { ...exact, matchLabel: "The one in your design" },
+              ...products
+                .filter((product) => product.id !== usePick)
+                .map((product) => ({ ...product, matchLabel: "Similar alternative" })),
+            ]
+          : products.map((product, index) => ({
+              ...product,
+              matchLabel: index === 0 ? "Closest match" : "Similar alternative",
+            }));
+      }
       setMatches(products);
       // The server treats the planned product as authoritative. If its
       // category differs from the tapped label, follow the product so the
@@ -362,10 +438,12 @@ export default function Studio() {
         setPiece(data.piece);
       }
     } catch {
-      setMatches([]);
+      if (token === matchToken.current) setMatches([]);
     } finally {
-      setMatchLoading(false);
-      setMatchDone(true);
+      if (token === matchToken.current) {
+        setMatchLoading(false);
+        setMatchDone(true);
+      }
     }
   }
 
@@ -394,6 +472,15 @@ export default function Studio() {
     if (!photo || busy) return;
     const forced = opts?.forced;
     const effectiveStyle = opts?.styleOverride ?? style;
+    const snapshot = currentSettings(effectiveStyle);
+    const snapshotFingerprint = settingsFingerprint(snapshot);
+    const snapshotForcedContext = forcedContextKey(snapshot);
+    const token = ++runToken.current;
+    markToken.current += 1;
+    matchToken.current += 1;
+    setBuyOpen(false);
+    setMatches([]);
+    setMatchDone(false);
     const switching = Boolean(result);
     setBusy(true); setError(null); setSecs(0);
     setPendingStyle(effectiveStyle);
@@ -435,8 +522,14 @@ export default function Studio() {
       } catch {
         picks = [];
       }
+      // Forced replacements only carry inside the exact settings
+      // they were chosen under. A style switch starts clean, so an
+      // old style product can never fight the new style plan.
+      const carryForced =
+        forcedContext === snapshotForcedContext &&
+        (!opts?.styleOverride || opts.styleOverride === resultStyle);
       const mergedForced: Record<string, MatchProduct> = {
-        ...forcedPicks,
+        ...(carryForced ? forcedPicks : {}),
         ...(forced ? { [forced.piece]: forced.product } : {}),
       };
       // Plan picks and forced picks are only committed on success, so a
@@ -446,9 +539,7 @@ export default function Studio() {
       for (const [pc, prod] of Object.entries(mergedForced)) {
         byPiece.set(pc, { piece: pc, productId: prod.id, name: prod.name, look: prod.look, colour: prod.colour });
       }
-      picks = Array.from(byPiece.values());
-      const pickMap: Record<string, PlanPick> = {};
-      for (const p of picks) pickMap[p.piece] = p;
+      picks = canonicalPicks(Array.from(byPiece.values()));
 
       const res = await fetch("/api/render", {
         method: "POST",
@@ -469,18 +560,34 @@ export default function Studio() {
       }
       if (!data || !data.image)
         throw new Error("The design could not be made. Please try again.");
+      if (token !== runToken.current) return;
+      // Number and shop only from picks the server accepted and
+      // rendered around. Requested picks the server dropped lose
+      // their number instead of opening a product not in the picture.
+      const accepted: PlanPick[] = canonicalPicks(
+        Array.isArray(data.acceptedPicks) && data.acceptedPicks.length
+          ? data.acceptedPicks
+          : picks
+      );
+      const pickMap = picksRecord(accepted);
       setResult(data.image);
       setResultDims({ w: Number(data.imageWidth) || 0, h: Number(data.imageHeight) || 0 });
       setResultStyle(effectiveStyle);
       setStyle(effectiveStyle);
       setMatchStyle(effectiveStyle);
       setPlanPicks(pickMap);
-      if (forced) setForcedPicks(mergedForced);
+      setResultFingerprint(snapshotFingerprint);
+      setForcedPicks(mergedForced);
+      setForcedContext(Object.keys(mergedForced).length ? snapshotForcedContext : null);
       setBuyOpen(false); setMatches([]); setMatchDone(false);
-      const hs: Hotspot[] = Array.isArray(data.hotspots) ? data.hotspots : [];
+      const hs: Hotspot[] = reconcileHotspots(
+        Array.isArray(data.hotspots) ? data.hotspots : [],
+        accepted
+      );
       setHotspots(hs);
       if (hs.length) setPiece(hs[0].piece);
-      markNumbers(data.image, picks, Number(data.imageWidth) || 0, Number(data.imageHeight) || 0);
+      else if (accepted.length) setPiece(accepted[0].piece);
+      markNumbers(data.image, accepted, Number(data.imageWidth) || 0, Number(data.imageHeight) || 0);
       if (forced) {
         // Show the forced product first for its piece in the buy panel.
         setPiece(forced.piece);
@@ -489,11 +596,14 @@ export default function Studio() {
         loadMatches(forced.piece, undefined, forced.product.id);
       }
     } catch (e: any) {
-      setError(e.message || "Something went wrong. Please try again.");
+      if (token === runToken.current)
+        setError(e.message || "Something went wrong. Please try again.");
     } finally {
-      clearInterval(timer.current);
-      setBusy(false);
-      setPendingStyle(null);
+      if (token === runToken.current) {
+        clearInterval(timer.current);
+        setBusy(false);
+        setPendingStyle(null);
+      }
     }
   }
 
@@ -502,6 +612,8 @@ export default function Studio() {
   // still open the same exact products and the room can be redesigned.
   function openSavedProject(project: SavedProject) {
     if (busy) return;
+    runToken.current += 1;
+    optionChanged(true);
     const picks: Record<string, PlanPick> = {};
     for (const item of project.items) {
       picks[item.piece] = { piece: item.piece, productId: item.productId, name: item.name, look: item.look ?? "", colour: item.colour };
@@ -516,15 +628,34 @@ export default function Studio() {
     if (project.roomType) setRoomType(project.roomType);
     if (project.budget > 0) setBudget(project.budget);
     setCountry(project.country);
-    setPlanPicks(picks);
-    setForcedPicks({});
-    setHotspots(project.hotspots);
+    const canonical = picksRecord(Object.values(picks));
+    setPlanPicks(canonical);
+    setHotspots(reconcileHotspots(project.hotspots, Object.values(canonical)));
+    setResultFingerprint(
+      settingsFingerprint({
+        photoKey: `${project.photo.length}:${project.photo.slice(-48)}`,
+        style: project.style || style,
+        budget: project.budget,
+        country: project.country,
+        roomType: project.roomType || roomType,
+        keep,
+        remove,
+        notes,
+        colours,
+        dimensions: `${dimL}x${dimW}x${dimH}`,
+        smallRoom,
+      })
+    );
+    const probe = new Image();
+    probe.onload = () => setPhotoDims({ w: probe.naturalWidth, h: probe.naturalHeight });
+    probe.src = project.photo;
     setResultDims({ w: 0, h: 0 });
     setBuyOpen(false);
     setMatches([]);
     setMatchDone(false);
     setError(null);
-    if (project.hotspots.length) setPiece(project.hotspots[0].piece);
+    const first = Object.values(canonical).sort((a, b) => (a.n ?? 0) - (b.n ?? 0))[0];
+    if (first) setPiece(first.piece);
     setTimeout(
       () => document.getElementById("shop")?.scrollIntoView({ behavior: "smooth", block: "start" }),
       80
@@ -562,11 +693,11 @@ export default function Studio() {
     textDecoration: "none",
   };
 
-  const shoppingPieces = [
-    "Sofa", "Armchair", "Coffee table", "Side table", "Rug",
-    "Floor lamp", "Wall art", "Curtains",
-  ].filter((pc) => planPicks[pc]);
-  const numberForPiece = (pc: string) => shoppingPieces.indexOf(pc) + 1;
+  const shoppingPieces = canonicalPicks(Object.values(planPicks)).map((pick) => pick.piece);
+  const numberForPiece = (pc: string) => planPicks[pc]?.n ?? shoppingPieces.indexOf(pc) + 1;
+  const designStale =
+    Boolean(result && resultFingerprint) &&
+    settingsFingerprint(currentSettings()) !== resultFingerprint;
   const locatedCount = shoppingPieces.filter((pc) =>
     hotspots.some((spot) => spot.piece === pc)
   ).length;
@@ -589,11 +720,11 @@ export default function Studio() {
         <div className="upload-actions">
           <label className="cta" style={{ cursor: "pointer" }}>
             Take a photo
-            <input type="file" accept="image/*" capture="environment" hidden onChange={onFile} />
+            <input type="file" accept="image/*" capture="environment" hidden disabled={busy} onChange={onFile} />
           </label>
           <label className="cta btn-dark" style={{ cursor: "pointer" }}>
             Upload a photo
-            <input type="file" accept="image/*" hidden onChange={onFile} />
+            <input type="file" accept="image/*" hidden disabled={busy} onChange={onFile} />
           </label>
         </div>
         <p className="photo-tips">Whole room. Good light. JPG or PNG.</p>
@@ -603,24 +734,24 @@ export default function Studio() {
       <h2 className="studio-step-title"><span>2</span> Choose style and budget</h2>
       <label className="lbl" style={{ marginTop: 0 }}>Your country</label>
       <div className="country-actions" role="group" aria-label="Your country">
-        <button type="button" aria-pressed={country === "CA"} style={chipStyle(country === "CA")} onClick={() => setCountry("CA")}>Canada (CAD)</button>
-        <button type="button" aria-pressed={country === "US"} style={chipStyle(country === "US")} onClick={() => setCountry("US")}>United States (USD)</button>
+        <button disabled={busy} type="button" aria-pressed={country === "CA"} style={chipStyle(country === "CA")} onClick={() => { optionChanged(true); setCountry("CA"); }}>Canada (CAD)</button>
+        <button disabled={busy} type="button" aria-pressed={country === "US"} style={chipStyle(country === "US")} onClick={() => { optionChanged(true); setCountry("US"); }}>United States (USD)</button>
       </div>
 
       <label className="lbl" htmlFor="studio-style">Choose a style</label>
-      <select id="studio-style" value={style} onChange={(e) => setStyle(e.target.value)}>
+      <select disabled={busy} id="studio-style" value={style} onChange={(e) => { optionChanged(true); setStyle(e.target.value); }}>
         {STYLES.map((s) => <option key={s}>{s}</option>)}
       </select>
 
       <label className="lbl" htmlFor="studio-room-type">Choose room type</label>
-      <select id="studio-room-type" value={roomType} onChange={(e) => setRoomType(e.target.value)}>
+      <select disabled={busy} id="studio-room-type" value={roomType} onChange={(e) => { optionChanged(true); setRoomType(e.target.value); }}>
         {ROOM_TYPES.map((s) => <option key={s}>{s}</option>)}
       </select>
 
       <label className="lbl">Choose room budget (total, {country === "CA" ? "CAD" : "USD"})</label>
       <div className="budget-actions">
         {[500, 1000, 2000, 5000].map((amt) => (
-          <button key={amt} type="button" aria-pressed={budget === amt} style={chipStyle(budget === amt)} onClick={() => setBudget(amt)}>
+          <button disabled={busy} key={amt} type="button" aria-pressed={budget === amt} style={chipStyle(budget === amt)} onClick={() => { optionChanged(true); setBudget(amt); }}>
             ${amt.toLocaleString()}
           </button>
         ))}
@@ -628,7 +759,7 @@ export default function Studio() {
       <label className="lbl" htmlFor="studio-custom-budget">Or enter your budget</label>
       <div className="budget-input">
         <span aria-hidden="true">$</span>
-        <input id="studio-custom-budget" type="number" min={100} step={50} value={budget} onChange={(e) => setBudget(Number(e.target.value))} aria-label={`Custom budget amount in ${country === "CA" ? "Canadian dollars" : "US dollars"}`} />
+        <input disabled={busy} id="studio-custom-budget" type="number" min={100} step={50} value={budget} onChange={(e) => { optionChanged(true); setBudget(Number(e.target.value)); }} aria-label={`Custom budget amount in ${country === "CA" ? "Canadian dollars" : "US dollars"}`} />
         <strong>{country === "CA" ? "CAD" : "USD"}</strong>
       </div>
 
@@ -636,26 +767,26 @@ export default function Studio() {
       <p className="optional-note">Details below are optional. Add only what matters to you.</p>
 
       <label className="lbl" htmlFor="studio-keep">Anything you want to KEEP, exactly as it is? <span className="optional-tag">Optional</span></label>
-      <textarea id="studio-keep" rows={2} value={keep} onChange={(e) => setKeep(e.target.value)} placeholder="Example: my sofa" />
+      <textarea disabled={busy} id="studio-keep" rows={2} value={keep} onChange={(e) => { optionChanged(false); setKeep(e.target.value); }} placeholder="Example: my sofa" />
 
       <label className="lbl" htmlFor="studio-remove">Anything you want REMOVED? <span className="optional-tag">Optional</span></label>
-      <textarea id="studio-remove" rows={2} value={remove} onChange={(e) => setRemove(e.target.value)} placeholder="Example: old TV" />
+      <textarea disabled={busy} id="studio-remove" rows={2} value={remove} onChange={(e) => { optionChanged(false); setRemove(e.target.value); }} placeholder="Example: old TV" />
 
       <label className="lbl" htmlFor="studio-notes">Describe your room or what you want <span className="optional-tag">Optional</span></label>
-      <textarea id="studio-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Example: reading corner" />
+      <textarea disabled={busy} id="studio-notes" rows={3} value={notes} onChange={(e) => { optionChanged(false); setNotes(e.target.value); }} placeholder="Example: reading corner" />
 
       <label className="lbl" htmlFor="studio-colours">Colours you love or want to avoid <span className="optional-tag">Optional</span></label>
-      <textarea id="studio-colours" rows={2} value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Example: sage and cream" />
+      <textarea disabled={busy} id="studio-colours" rows={2} value={colours} onChange={(e) => { optionChanged(false); setColours(e.target.value); }} placeholder="Example: sage and cream" />
 
       <label className="lbl">Room size in feet <span className="optional-tag">Optional</span></label>
       <div className="room-size-actions">
-        <label>Length (ft)<input type="number" min={0} value={dimL} onChange={(e) => setDimL(e.target.value)} placeholder="12" aria-label="Room length in feet" /></label>
-        <label>Width (ft)<input type="number" min={0} value={dimW} onChange={(e) => setDimW(e.target.value)} placeholder="10" aria-label="Room width in feet" /></label>
-        <label>Height (ft)<input type="number" min={0} value={dimH} onChange={(e) => setDimH(e.target.value)} placeholder="8" aria-label="Room height in feet" /></label>
+        <label>Length (ft)<input type="number" min={0} value={dimL} onChange={(e) => { optionChanged(false); setDimL(e.target.value); }} disabled={busy} placeholder="12" aria-label="Room length in feet" /></label>
+        <label>Width (ft)<input type="number" min={0} value={dimW} onChange={(e) => { optionChanged(false); setDimW(e.target.value); }} disabled={busy} placeholder="10" aria-label="Room width in feet" /></label>
+        <label>Height (ft)<input type="number" min={0} value={dimH} onChange={(e) => { optionChanged(false); setDimH(e.target.value); }} disabled={busy} placeholder="8" aria-label="Room height in feet" /></label>
       </div>
 
       <label className="small-room-check">
-        <input type="checkbox" checked={smallRoom} onChange={(e) => setSmallRoom(e.target.checked)} />
+        <input disabled={busy} type="checkbox" checked={smallRoom} onChange={(e) => { optionChanged(false); setSmallRoom(e.target.checked); }} />
         <span>Small room or rental friendly: space-saving pieces, no permanent changes</span>
       </label>
 
@@ -717,6 +848,13 @@ export default function Studio() {
       />
       {result && (
         <>
+          {designStale && (
+            <div className="err" role="status" style={{ marginTop: 26 }}>
+              Settings changed. The design, numbers and products below are from your previous
+              settings, so they still match each other. Tap Create my design free above, or tap a
+              style below, to make a new design with the new settings.
+            </div>
+          )}
           <section className="panel" style={{ marginTop: 26 }} aria-label="Try another style">
             <h2 style={{ marginTop: 0 }}>Try another style, same photo</h2>
             <p style={{ color: "#7a6353", fontWeight: 600 }}>
@@ -838,7 +976,9 @@ export default function Studio() {
             <section className="panel" id="buypanel" style={{ marginTop: 26 }}>
               <h2 style={{ marginTop: 0 }}>{numberForPiece(piece) > 0 ? `Number ${numberForPiece(piece)}: ` : ""}Buy the {piece.toLowerCase()}</h2>
               <p style={{ color: "#7a6353", fontWeight: 700, marginTop: 0 }}>
-                The first product is the exact one your design was built around. Anything after it is a similar alternative, not the same product.
+                {matches[0]?.matchLabel === "The one in your design"
+                  ? "The first product is the exact one your design was built around. Anything after it is a similar alternative, not the same product."
+                  : "The exact planned product is not available to buy right now, so these are honest closest matches, labelled clearly."}
               </p>
               {matchLoading && (
                 <p style={{ color: "#7a6353", fontWeight: 600 }}>

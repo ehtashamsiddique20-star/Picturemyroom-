@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import catalogue from "../../../data/products.json";
 import { choosePlanPicks, roomPieces } from "../../style-definitions";
+import { canonicalPicks } from "../../design-state";
 
 // Catalogue guided planning. Before a design is rendered, one real product
 // is preselected for each main piece from the catalogue, so the render is
@@ -51,9 +52,11 @@ export async function POST(req: NextRequest) {
     budget: budgetNum,
     withinBudget: budgetNum === null ? null : planTotal <= budgetNum,
     roomType: roomName,
-    picks: pieces.filter((piece) => picks.has(piece)).map((piece) => {
-      const p = picks.get(piece)!;
-      return { piece, productId: p.id, name: p.name, look: p.look, colour: p.colour, retailer: p.retailer, price: p.price, currency: p.currency };
-    }),
+    picks: canonicalPicks(
+      pieces.filter((piece) => picks.has(piece)).map((piece) => {
+        const p = picks.get(piece)!;
+        return { piece, productId: p.id, name: p.name, look: p.look, colour: p.colour, retailer: p.retailer, price: p.price, currency: p.currency };
+      })
+    ),
   });
 }
