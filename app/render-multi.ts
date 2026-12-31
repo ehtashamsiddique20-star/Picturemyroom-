@@ -48,6 +48,8 @@ export type ReferencePick = {
   look?: string;
   colour?: string;
   claim?: "exact" | "closest";
+  imageUrl?: string;
+  imageKind?: "isolated" | "scene" | "unknown";
 };
 
 // Hero pieces first. The bed has no catalogue piece yet, so the sofa is
@@ -77,6 +79,7 @@ export const SEEDREAM_ENDPOINT =
   "https://queue.fal.run/fal-ai/bytedance/seedream/v4.5/edit";
 export const MULTI_ENDPOINT = "https://queue.fal.run/fal-ai/flux-pro/kontext/multi";
 export const SINGLE_ENDPOINT = "https://queue.fal.run/fal-ai/flux-pro/kontext";
+export const BRIA_EMBED_ENDPOINT = "https://queue.fal.run/bria/embed-product";
 
 // Stable product photo on our own domain. Only plain numeric catalogue
 // ids are accepted, so a forged pick can never point the model at an
@@ -114,7 +117,15 @@ export function selectProductReferences(
     if (refs.length >= maxReferences) break;
     const pick = byPiece.get(piece);
     if (!pick) continue;
-    const imageUrl = productImageUrl(pick.productId);
+    // Prefer a clean isolated catalogue cutout when one is recorded.
+    // Many current catalogue photos are room scenes. Bria can often
+    // isolate the named product, but scene photos remain a real risk
+    // for edge bleed and wrong object selection, so they are not
+    // treated as equal to a cutout in the data model.
+    const imageUrl =
+      pick.imageKind === "isolated" && pick.imageUrl && /^https:\/\//i.test(pick.imageUrl)
+        ? pick.imageUrl
+        : productImageUrl(pick.productId);
     if (!imageUrl) continue;
     refs.push({ pick, imageUrl });
   }
@@ -234,13 +245,16 @@ export function buildNanoBananaProPayload(req: RenderRequest, refs: ProductRefer
 // The expensive exact test is owner only. The route passes the owner
 // flag from the server reservation, never a client claim. Every other
 // request stays on the normal Seedream path and guardrails.
+export type RenderEngine = "bria-exact" | "nano-banana-pro" | "seedream";
+
 export function resolveRenderEngine(
   requested: unknown,
   owner: boolean
-): "nano-banana-pro" | "seedream" {
-  return requested === "nano-banana-pro" && owner
-    ? "nano-banana-pro"
-    : "seedream";
+): RenderEngine {
+  if (!owner) return "seedream";
+  if (requested === "bria-exact") return "bria-exact";
+  if (requested === "nano-banana-pro") return "nano-banana-pro";
+  return "seedream";
 }
 
 export function buildSinglePayload(req: RenderRequest) {
@@ -258,10 +272,153 @@ export type RenderOutcome = {
   imageUrl: string;
   width: number;
   height: number;
-  mode: "nano-banana-pro" | "seedream" | "multi" | "single";
+  mode: "bria-exact" | "nano-banana-pro" | "seedream" | "multi" | "single";
   fallback: boolean;
   referenceCount: number;
+  placements?: BriaPlacement[];
+  hotspots?: BriaHotspot[];
+  emptyRoomUrl?: string;
 };
+
+
+export type BriaPlacement = {
+  piece: string;
+  productId?: string;
+  imageUrl: string;
+  coordinates: { x: number; y: number; width: number; height: number };
+};
+
+export type BriaHotspot = {
+  n: number;
+  piece: string;
+  productId?: string;
+  x: number;
+  y: number;
+  bx: number;
+  by: number;
+  bw: number;
+  bh: number;
+};
+
+// Normalised living room layout. Coordinates are top left plus size as
+// fractions of the empty room image. The order returned for Bria is
+// occlusion order, back to front: curtains and art on the wall, rug on
+// the floor, sofa and lamp behind, side table and armchair mid ground,
+// coffee table in front. Portrait rooms get a narrower, taller stack.
+const BRIA_LAYOUT_LANDSCAPE: Record<string, [number, number, number, number]> = {
+  Curtains: [0.02, 0.06, 0.15, 0.56],
+  "Wall art": [0.39, 0.08, 0.22, 0.2],
+  Rug: [0.17, 0.66, 0.66, 0.27],
+  Sofa: [0.23, 0.36, 0.54, 0.34],
+  "Floor lamp": [0.05, 0.32, 0.11, 0.45],
+  "Side table": [0.79, 0.52, 0.13, 0.23],
+  Armchair: [0.74, 0.46, 0.23, 0.36],
+  "Coffee table": [0.38, 0.61, 0.26, 0.2],
+};
+const BRIA_LAYOUT_PORTRAIT: Record<string, [number, number, number, number]> = {
+  Curtains: [0.01, 0.05, 0.18, 0.48],
+  "Wall art": [0.34, 0.1, 0.32, 0.16],
+  Rug: [0.1, 0.7, 0.8, 0.24],
+  Sofa: [0.16, 0.4, 0.68, 0.27],
+  "Floor lamp": [0.03, 0.34, 0.13, 0.4],
+  "Side table": [0.8, 0.52, 0.16, 0.19],
+  Armchair: [0.67, 0.54, 0.3, 0.3],
+  "Coffee table": [0.33, 0.65, 0.36, 0.17],
+};
+export const BRIA_OCCLUSION_ORDER = [
+  "Curtains",
+  "Wall art",
+  "Rug",
+  "Sofa",
+  "Floor lamp",
+  "Side table",
+  "Armchair",
+  "Coffee table",
+];
+
+export function briaPlacements(
+  refs: ProductReference[],
+  width: number,
+  height: number
+): BriaPlacement[] {
+  const safeWidth = Math.max(1, Math.round(width) || 1600);
+  const safeHeight = Math.max(1, Math.round(height) || 1200);
+  const layout = safeHeight > safeWidth ? BRIA_LAYOUT_PORTRAIT : BRIA_LAYOUT_LANDSCAPE;
+  const byPiece = new Map(refs.map((ref) => [ref.pick.piece, ref]));
+  const placements: BriaPlacement[] = [];
+  for (const piece of BRIA_OCCLUSION_ORDER) {
+    const ref = byPiece.get(piece);
+    const box = layout[piece];
+    if (!ref || !box) continue;
+    const [fx, fy, fw, fh] = box;
+    placements.push({
+      piece,
+      productId: ref.pick.productId,
+      imageUrl: ref.imageUrl,
+      coordinates: {
+        x: Math.round(fx * safeWidth),
+        y: Math.round(fy * safeHeight),
+        width: Math.max(1, Math.round(fw * safeWidth)),
+        height: Math.max(1, Math.round(fh * safeHeight)),
+      },
+    });
+  }
+  return placements;
+}
+
+export function buildBriaEmbedPayload(
+  emptyRoomUrl: string,
+  placements: BriaPlacement[],
+  seed = 5555
+) {
+  return {
+    image_source: emptyRoomUrl,
+    products: placements.map((placement) => ({
+      image_source: placement.imageUrl,
+      coordinates: placement.coordinates,
+    })),
+    seed,
+    sync_mode: false,
+  };
+}
+
+// Numbers come from the placement boxes themselves. No Florence
+// guessing, so a dot cannot drift onto a different object. The dot is
+// centred in the box, with rug and curtains nudged toward the visible
+// interior of the piece. Canonical numbering is applied by the route
+// and client through design-state reconciliation.
+export function briaHotspots(
+  placements: BriaPlacement[],
+  width: number,
+  height: number,
+  orderedPieces: string[]
+): BriaHotspot[] {
+  const safeWidth = Math.max(1, width || 1600);
+  const safeHeight = Math.max(1, height || 1200);
+  return placements
+    .map((placement) => {
+      const { x, y, width: w, height: h } = placement.coordinates;
+      const centreY =
+        placement.piece === "Rug"
+          ? y + h * 0.42
+          : placement.piece === "Curtains"
+            ? y + h * 0.42
+            : y + h / 2;
+      return {
+        n: orderedPieces.indexOf(placement.piece) + 1,
+        piece: placement.piece,
+        productId: placement.productId,
+        x: Math.min(92, Math.max(8, ((x + w / 2) / safeWidth) * 100)),
+        y: Math.min(92, Math.max(8, (centreY / safeHeight) * 100)),
+        bx: (x / safeWidth) * 100,
+        by: (y / safeHeight) * 100,
+        bw: (w / safeWidth) * 100,
+        bh: (h / safeHeight) * 100,
+      };
+    })
+    .filter((spot) => spot.n > 0)
+    .sort((a, b) => a.n - b.n);
+}
 
 export class RenderServiceError extends Error {
   status: number;
@@ -276,7 +433,7 @@ type FetchFn = (url: string, init?: any) => Promise<any>;
 type SubmitOptions = {
   fetchFn: FetchFn;
   headers: Record<string, string>;
-  engine?: "nano-banana-pro" | "seedream";
+  engine?: RenderEngine;
   nanoBananaPrompt?: string;
   seedreamPrompt?: string;
   multiPrompt: string;
@@ -524,6 +681,139 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
     }
   }
   throw finalError(lastError as RenderAttemptError);
+}
+
+
+type BriaExactOptions = {
+  fetchFn: FetchFn;
+  headers: Record<string, string>;
+  emptyRoomPrompt: string;
+  imageUrl: string;
+  aspectRatio?: string;
+  refs: ProductReference[];
+  orderedPieces: string[];
+  photoWidth?: number;
+  photoHeight?: number;
+  deadlineMs: number;
+  seed?: number;
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => number;
+  log?: (message: string) => void;
+};
+
+async function runFalQueue(
+  opts: { fetchFn: FetchFn; headers: Record<string, string>; sleep: (ms: number) => Promise<void>; now: () => number },
+  endpoint: string,
+  payload: unknown,
+  deadlineMs: number,
+  mode: string
+): Promise<{ imageUrl: string; width: number; height: number }> {
+  let queue: { statusUrl: string; responseUrl: string };
+  try {
+    const res = await opts.fetchFn(endpoint, {
+      method: "POST",
+      headers: opts.headers,
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new RenderAttemptError("submit", res.status || "error", sanitiseDetail(json));
+    if (!json?.status_url || !json?.response_url) {
+      throw new RenderAttemptError("submit", res.status || "no-queue-urls", sanitiseDetail(json));
+    }
+    queue = { statusUrl: json.status_url, responseUrl: json.response_url };
+  } catch (err) {
+    if (err instanceof RenderAttemptError) throw err;
+    throw new RenderAttemptError("submit", "network", sanitiseDetail((err as Error)?.message));
+  }
+  while (opts.now() < deadlineMs) {
+    await opts.sleep(Math.min(2500, Math.max(0, deadlineMs - opts.now())));
+    let sj: any;
+    try {
+      const st = await opts.fetchFn(queue.statusUrl, { headers: opts.headers });
+      sj = await st.json().catch(() => null);
+      if (!st.ok) throw new RenderAttemptError("poll", st.status || "error", sanitiseDetail(sj));
+    } catch (err) {
+      if (err instanceof RenderAttemptError) throw err;
+      throw new RenderAttemptError("poll", "network", sanitiseDetail((err as Error)?.message));
+    }
+    if (sj?.status === "COMPLETED") {
+      let oj: any;
+      try {
+        const out = await opts.fetchFn(queue.responseUrl, { headers: opts.headers });
+        oj = await out.json().catch(() => null);
+        if (!out.ok) throw new RenderAttemptError("result", out.status || "error", sanitiseDetail(oj));
+      } catch (err) {
+        if (err instanceof RenderAttemptError) throw err;
+        throw new RenderAttemptError("result", "network", sanitiseDetail((err as Error)?.message));
+      }
+      const image = oj?.images?.[0] || oj?.image || {};
+      const url = image?.url || oj?.url;
+      if (!url || typeof url !== "string") {
+        throw new RenderAttemptError("result", "no-image", sanitiseDetail(oj));
+      }
+      return {
+        imageUrl: url,
+        width: Number(image?.width) || 0,
+        height: Number(image?.height) || 0,
+      };
+    }
+    if (sj?.status === "FAILED" || sj?.status === "ERROR") {
+      throw new RenderAttemptError("poll", sj.status, sanitiseDetail(sj));
+    }
+  }
+  throw new RenderAttemptError("timeout", `${mode}-deadline`);
+}
+
+// Owner Bria Exact test. Step one empties and restyles the shell with
+// Seedream and no product references, so style cannot invent a set.
+// Step two embeds the real catalogue product images at explicit pixel
+// coordinates with Bria. Any failure before a Bria image throws to the
+// route, which falls back once to the normal generative chain and
+// downgrades exact claims there.
+export async function submitBriaExact(opts: BriaExactOptions): Promise<RenderOutcome> {
+  const sleep = opts.sleep || defaultSleep;
+  const now = opts.now || Date.now;
+  const log = opts.log || (() => {});
+  if (!opts.refs.length) throw new RenderAttemptError("validate", "no-refs");
+  const startedAt = now();
+  const totalMs = Math.max(0, opts.deadlineMs - startedAt);
+  const emptyDeadline = startedAt + Math.floor(totalMs * 0.45);
+  const empty = await runFalQueue(
+    { fetchFn: opts.fetchFn, headers: opts.headers, sleep, now },
+    SEEDREAM_ENDPOINT,
+    buildSeedreamPayload(
+      { prompt: opts.emptyRoomPrompt, imageUrl: opts.imageUrl, aspectRatio: opts.aspectRatio },
+      []
+    ),
+    emptyDeadline,
+    "bria-empty-room"
+  );
+  const width = empty.width || opts.photoWidth || 1600;
+  const height = empty.height || opts.photoHeight || 1200;
+  const placements = briaPlacements(opts.refs, width, height);
+  if (!placements.length) throw new RenderAttemptError("validate", "no-placements");
+  log(`[render] mode=bria-exact stage=empty-room refs=${placements.length} size=${width}x${height}`);
+  const embedded = await runFalQueue(
+    { fetchFn: opts.fetchFn, headers: opts.headers, sleep, now },
+    BRIA_EMBED_ENDPOINT,
+    buildBriaEmbedPayload(empty.imageUrl, placements, opts.seed),
+    opts.deadlineMs,
+    "bria-exact"
+  );
+  const outWidth = embedded.width || width;
+  const outHeight = embedded.height || height;
+  log(`[render] mode=bria-exact refs=${placements.length} fallback=false`);
+  return {
+    imageUrl: embedded.imageUrl,
+    width: outWidth,
+    height: outHeight,
+    mode: "bria-exact",
+    fallback: false,
+    referenceCount: placements.length,
+    placements,
+    hotspots: briaHotspots(placements, width, height, opts.orderedPieces),
+    emptyRoomUrl: empty.imageUrl,
+  };
 }
 
 // Honest final message. It does not claim the design count was given
