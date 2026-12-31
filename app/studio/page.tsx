@@ -12,6 +12,14 @@ import {
   settingsFingerprint,
   type DesignSettings,
 } from "../design-state";
+import {
+  LOADING_HEADLINE,
+  formatElapsed,
+  loadingReassurance,
+  loadingStageIndex,
+  visibleLoadingStages,
+  type LoadingStage,
+} from "../loading-progress";
 
 const STYLES = [
   "Warm Minimalist", "South Asian", "Modern", "Scandinavian", "Boho",
@@ -121,8 +129,10 @@ function usedLinks(piece: string) {
 }
 
 // Shrink the photo before it is sent: full-size phone photos are several MB,
-// and the server rejects requests over ~4.5 MB. A 1280px JPEG is plenty for a
-// redesign and keeps the request small and fast.
+// and the server rejects requests over ~4.5 MB. A 1280px JPEG keeps room
+// detail for identity and geometry while avoiding a multi-megabyte upload.
+// Smaller inputs were not chosen because they can blur the room edges and
+// product scale cues the model needs.
 function shrinkPhoto(file: File): Promise<string> {
   return new Promise((resolve) => {
     const raw = new FileReader();
@@ -133,14 +143,15 @@ function shrinkPhoto(file: File): Promise<string> {
         try {
           const max = 1280;
           const scale = Math.min(1, max / Math.max(img.width, img.height));
-          if (scale === 1 && file.size < 1500000) return resolve(rawUrl);
+          if (scale === 1 && file.type === "image/jpeg" && file.size < 400000)
+            return resolve(rawUrl);
           const canvas = document.createElement("canvas");
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
           const ctx = canvas.getContext("2d");
           if (!ctx) return resolve(rawUrl);
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.82));
+          resolve(canvas.toDataURL("image/jpeg", 0.84));
         } catch {
           resolve(rawUrl);
         }
@@ -207,6 +218,8 @@ export default function Studio() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [secs, setSecs] = useState(0);
+  const [loadStage, setLoadStage] = useState<LoadingStage>("planning");
+  const [exactPlacement, setExactPlacement] = useState(false);
   const [piece, setPiece] = useState(PIECES[0]);
   const [keep, setKeep] = useState("");
   const [remove, setRemove] = useState("");
@@ -246,6 +259,9 @@ export default function Studio() {
   const runToken = useRef(0);
   const markToken = useRef(0);
   const matchToken = useRef(0);
+  // Identical style, country, budget and room plans are deterministic
+  // for this catalogue. Reuse them on retries and style switches.
+  const planCache = useRef(new Map<string, PlanPick[]>());
 
   function currentSettings(styleOverride?: string): DesignSettings {
     return {
@@ -307,6 +323,18 @@ export default function Studio() {
   }, []);
   const timer = useRef<any>(null);
 
+  // Leaving during a design can lose the result the visitor is waiting
+  // for. Browsers show their own standard warning for beforeunload.
+  useEffect(() => {
+    if (!busy && !marking) return;
+    const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [busy, marking]);
+
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -328,6 +356,8 @@ export default function Studio() {
   // piece, so a retry can only add numbers, never lose one already
   // marked. Tash, 2026-12-30: exact products, no numbers on picture.
   async function markNumbers(image: string, picks: PlanPick[], w: number, h: number, token = ++markToken.current) {
+    setLoadStage("marking");
+    const markingStartedAt = Date.now();
     picks = canonicalPicks(picks);
     if (!picks.length) return;
     setMarking(true);
@@ -352,7 +382,7 @@ export default function Studio() {
     const byPiece = new Map<string, Hotspot>();
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
-        if (attempt > 0) await new Promise((r) => setTimeout(r, 1200));
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 400));
         try {
           const res = await fetch("/api/detect", {
             method: "POST",
@@ -383,7 +413,12 @@ export default function Studio() {
         setMarkFailed(true);
       }
     } finally {
-      if (token === markToken.current) setMarking(false);
+      if (token === markToken.current) {
+        setMarking(false);
+        console.info(
+          `[timing] stage=marking totalMs=${Date.now() - markingStartedAt} picks=${picks.length}`
+        );
+      }
     }
   }
 
@@ -486,7 +521,7 @@ export default function Studio() {
     setMatches([]);
     setMatchDone(false);
     const switching = Boolean(result);
-    setBusy(true); setError(null); setSecs(0);
+    setBusy(true); setError(null); setSecs(0); setExactPlacement(opts?.engine === "bria-exact"); setLoadStage("planning");
     setPendingStyle(effectiveStyle);
     if (!switching) { setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); }
     const t0 = Date.now();
@@ -523,21 +558,37 @@ export default function Studio() {
         (opts?.engine === "nano-banana-pro" || opts?.engine === "bria-exact") &&
         resultFingerprint === snapshotFingerprint &&
         Object.keys(planPicks).length > 0;
+      const planStartedAt = Date.now();
+      // Session lookup and catalogue planning are independent. Start
+      // both together so auth does not add a serial wait before render.
+      const authPromise = authHeaders();
       if (reuseCurrentPicks) {
         picks = canonicalPicks(Object.values(planPicks));
       } else {
-        try {
-          const planRes = await fetch("/api/plan", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ style: effectiveStyle, country, budget, roomType }),
-          });
-          const planData = await planRes.json();
-          if (Array.isArray(planData?.picks)) picks = planData.picks;
-        } catch {
-          picks = [];
+        const planCacheKey = `${effectiveStyle}|${country}|${budget}|${roomType}`;
+        const cachedPicks = planCache.current.get(planCacheKey);
+        if (cachedPicks) {
+          picks = cachedPicks.map((pick) => ({ ...pick }));
+        } else {
+          try {
+            const planRes = await fetch("/api/plan", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ style: effectiveStyle, country, budget, roomType }),
+            });
+            const planData = await planRes.json();
+            if (Array.isArray(planData?.picks)) {
+              picks = planData.picks;
+              planCache.current.set(planCacheKey, picks.map((pick) => ({ ...pick })));
+            }
+          } catch {
+            picks = [];
+          }
         }
       }
+      console.info(
+        `[timing] stage=planning totalMs=${Date.now() - planStartedAt} picks=${picks.length}`
+      );
       // Forced replacements only carry inside the exact settings
       // they were chosen under. A style switch starts clean, so an
       // old style product can never fight the new style plan.
@@ -556,10 +607,12 @@ export default function Studio() {
         byPiece.set(pc, { piece: pc, productId: prod.id, name: prod.name, look: prod.look, colour: prod.colour, claim: "closest" });
       }
       picks = canonicalPicks(Array.from(byPiece.values()));
+      setLoadStage(opts?.engine === "bria-exact" ? "placing" : "designing");
 
+      const renderStartedAt = Date.now();
       const res = await fetch("/api/render", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
+        headers: { "Content-Type": "application/json", ...(await authPromise) },
         body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle, roomType, budget, currency, photoWidth: photoDims.w, photoHeight: photoDims.h, detect: false, ...(opts?.engine && usage?.owner ? { engine: opts.engine } : {}) }),
       });
       // Read as text first: some failures (e.g. photo too large) come back as
@@ -577,6 +630,7 @@ export default function Studio() {
       if (!data || !data.image)
         throw new Error("The design could not be made. Please try again.");
       if (token !== runToken.current) return;
+      setLoadStage(data.renderMode === "bria-exact" ? "finishing" : "marking");
       // Number and shop only from picks the server accepted and
       // rendered around. Requested picks the server dropped lose
       // their number instead of opening a product not in the picture.
@@ -603,19 +657,31 @@ export default function Studio() {
       setHotspots(hs);
       if (hs.length) setPiece(hs[0].piece);
       else if (accepted.length) setPiece(accepted[0].piece);
-      // Bria numbers come from placement coordinates. Do not run
-      // Florence over them and risk drifting a dot to another object.
-      if (data.renderMode === "bria-exact" && hs.length >= accepted.length) {
-        setMarkFailed(false);
-      } else {
-        markNumbers(data.image, accepted, Number(data.imageWidth) || 0, Number(data.imageHeight) || 0);
-      }
+      console.info(
+        `[timing] stage=image-shown renderMs=${Date.now() - renderStartedAt} ` +
+          `totalMs=${Date.now() - t0} mode=${data.renderMode || "unknown"}`
+      );
+      setLoadStage("finishing");
       if (forced) {
         // Show the forced product first for its piece in the buy panel.
         setPiece(forced.piece);
         setMatchStyle(effectiveStyle);
         openBuyPanel();
         loadMatches(forced.piece, undefined, forced.product.id);
+      }
+      // The design is already on screen. Number marking continues in
+      // the background and must not keep the whole Studio busy. Bria
+      // numbers come from placement coordinates, so Florence never
+      // runs over a Bria result and cannot drift a dot.
+      if (data.renderMode === "bria-exact") {
+        setMarkFailed(hs.length < accepted.length);
+      } else {
+        void markNumbers(
+          data.image,
+          accepted,
+          Number(data.imageWidth) || 0,
+          Number(data.imageHeight) || 0
+        );
       }
     } catch (e: any) {
       if (token === runToken.current)
@@ -723,6 +789,25 @@ export default function Studio() {
   const locatedCount = shoppingPieces.filter((pc) =>
     hotspots.some((spot) => spot.piece === pc)
   ).length;
+
+  const loadingPanel = busy ? (
+    <div className="design-loading" role="status" aria-live="polite" aria-label="Your design is being made">
+      <strong>{LOADING_HEADLINE}</strong>
+      <span className="design-loading-time">Time so far: {formatElapsed(secs)}</span>
+      <ol className="design-loading-steps">
+        {visibleLoadingStages(exactPlacement).map((stage, index) => {
+          const activeIndex = loadingStageIndex(loadStage, exactPlacement);
+          const state = index < activeIndex ? "done" : index === activeIndex ? "current" : "next";
+          return (
+            <li key={stage.id} className={state} aria-current={state === "current" ? "step" : undefined}>
+              <span aria-hidden="true">{state === "done" ? "✓" : index + 1}</span>{stage.label}
+            </li>
+          );
+        })}
+      </ol>
+      <span>{loadingReassurance(secs)}</span>
+    </div>
+  ) : null;
 
   return (
     <main className="wrap studio-wrap">
@@ -854,7 +939,7 @@ export default function Studio() {
           </button>
         ) : null}
         <span id="generate-help-text" className="sr-only">{photo ? "Creates your design from your photo, style and budget." : "Add a photo first to start."}</span>
-        {busy && <span className="timer"> {secs}s. Good designs take a few seconds.</span>}
+        {loadingPanel}
       </div>
 
       {error && (
@@ -934,7 +1019,7 @@ export default function Studio() {
             </div>
             {busy && (
               <p role="status" style={{ fontWeight: 700, marginTop: 14 }}>
-                Making your {pendingStyle} design from the same photo… {secs}s. Your
+                {LOADING_HEADLINE} Time so far: {formatElapsed(secs)}. Your
                 current design stays here until the new one is ready.
               </p>
             )}
@@ -953,7 +1038,7 @@ export default function Studio() {
                 {busy && (
                   <div role="status" style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", zIndex: 3 }}>
                     <span style={{ background: "#3b2314", color: "#ffffff", fontWeight: 800, padding: "14px 22px", borderRadius: 999 }}>
-                      Making {pendingStyle}… {secs}s
+                      Making {pendingStyle}… {formatElapsed(secs)}
                     </span>
                   </div>
                 )}
