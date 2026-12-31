@@ -274,10 +274,10 @@ assert.equal(multiInputsUsable("data:image/jpeg;base64,ROOM", []), false);
 const route = readFileSync(new URL("../app/api/render/route.ts", import.meta.url), "utf8");
 assert.equal(route.split("reserveDesign(").length - 1, 1, "design reserved exactly once");
 assert.ok(route.includes("p.available !== false"), "unavailable products excluded before references");
-assert.ok(route.includes("selectProductReferences(validPicks)"));
+assert.ok(route.includes("selectProductReferences(validPicks, {"));
 assert.ok(route.includes("referencePrompt(refs)"));
 assert.ok(route.includes("seedreamPrompt"), "Seedream prompt wired in route");
-assert.ok(route.includes("refs.slice(0, 5)"), "Flux multi prompt maps only sent hero refs");
+assert.ok(route.includes("seedreamRefs.slice(0, 5)"), "Flux multi prompt maps only sent hero refs");
 assert.ok(route.includes("singlePrompt: fullPrompt"));
 assert.ok(route.includes("roomPreservationPrompt()"), "room preservation kept");
 
