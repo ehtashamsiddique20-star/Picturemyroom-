@@ -45,7 +45,7 @@ export default function Guides() {
       </div>
       <p className="strip">
         Ready to see the ideas in your own space? Browse <a href="/styles">interior design styles</a> or
-        upload a photo in the <a href="/studio">Design Studio</a>. Your first 5 designs are free with no account.
+        upload a photo in the <a href="/studio">Design Studio</a>. Your first 2 designs are free with no account.
       </p>
     </main>
   );
