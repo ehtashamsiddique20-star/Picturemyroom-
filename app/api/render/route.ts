@@ -37,7 +37,17 @@ export const maxDuration = 120;
 // NOTE: fal-ai/flux-pro/kontext takes a single "image_url" (NOT "image_urls").
 // Sending the plural field makes fal complete instantly with a validation
 // error and no image. The plural field belongs to the multi endpoint only.
+// The catalogue is bundled with this deployment and does not change
+// between requests. Build the available-product index once per warm
+// server process instead of filtering and mapping it on every design.
+const CATALOGUE_BY_ID = new Map(
+  (catalogue as any[])
+    .filter((p) => p.available !== false)
+    .map((p) => [String(p.id), p])
+);
+
 export async function POST(req: NextRequest) {
+  const requestStartedAt = Date.now();
   let body: any;
   try {
     body = await req.json();
@@ -70,11 +80,7 @@ export async function POST(req: NextRequest) {
   // product that can still be bought, never an invented or dead one,
   // and each piece appears once.
   const styleName = typeof style === "string" && styleDefinition(style) ? style : "";
-  const catalogueById = new Map(
-    (catalogue as any[])
-      .filter((p) => p.available !== false)
-      .map((p) => [String(p.id), p])
-  );
+  const catalogueById = CATALOGUE_BY_ID;
   const seenPieces = new Set<string>();
   const validPicks: PlanPickInput[] = Array.isArray(picks)
     ? picks
@@ -134,7 +140,12 @@ export async function POST(req: NextRequest) {
   // Budget guardrail. Reserve before any paid fal.ai call. This enforces
   // the 30 a day global cap and the exact plan allowance, and fails closed
   // if the counter store cannot be reached.
+  const reserveStartedAt = Date.now();
   const reservation = await reserveDesign(req, deviceId);
+  console.info(
+    `[render] stage=reserve ok=${reservation.ok} reserveMs=${Date.now() - reserveStartedAt} ` +
+      `prepareMs=${reserveStartedAt - requestStartedAt} refs=${validPicks.length}`
+  );
   if (!reservation.ok) {
     return NextResponse.json(
       { error: reservation.error, code: reservation.code, usage: reservation.usage },
@@ -216,6 +227,7 @@ export async function POST(req: NextRequest) {
     `Override any window dressing instruction: leave windows bare with no curtains. No furniture, no decor, no rug, no lamp, no artwork, no plant and no people. ` +
     `Clean empty ${roomName.toLowerCase()} ready for exact product placement, photorealistic, same light direction. ` +
     `${roomPreservationPrompt()}`;
+  const renderStartedAt = Date.now();
   try {
     let outcome;
     if (useBria) {
@@ -275,13 +287,27 @@ export async function POST(req: NextRequest) {
         log: (message) => console.info(message),
       });
     }
-    const hotspots =
-      outcome.mode === "bria-exact" && outcome.hotspots?.length
-        ? outcome.hotspots
+    console.info(
+      `[render] stage=model-complete mode=${outcome.mode} refs=${outcome.referenceCount} ` +
+        `renderMs=${Date.now() - renderStartedAt} totalMs=${Date.now() - requestStartedAt}`
+    );
+    // Bria numbers come from exact placement coordinates. Never run
+    // Florence over a Bria result, even if a placement is missing,
+    // because detection could move a number onto the wrong object.
+    // For other modes, reservation completion and optional detection
+    // are independent, so they run together instead of in sequence.
+    const [hotspots] = await Promise.all([
+      outcome.mode === "bria-exact"
+        ? Promise.resolve(outcome.hotspots ?? [])
         : detect === false
-          ? []
-          : await detectHotspots(outcome.imageUrl, validPicks, key, Date.now() + 35000, outcome.width, outcome.height);
-    await finishDesign(reservationId, "completed");
+          ? Promise.resolve([])
+          : detectHotspots(outcome.imageUrl, validPicks, key, Date.now() + 35000, outcome.width, outcome.height),
+      finishDesign(reservationId, "completed"),
+    ]);
+    console.info(
+      `[render] stage=response mode=${outcome.mode} hotspots=${hotspots.length} ` +
+        `totalMs=${Date.now() - requestStartedAt}`
+    );
     return NextResponse.json({
       image: outcome.imageUrl,
       hotspots,
