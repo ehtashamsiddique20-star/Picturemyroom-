@@ -296,6 +296,18 @@ textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 4px rgba(181,101,2
 .small-room-check input { width: 26px; height: 26px; flex: none; accent-color: var(--clay-dark); }
 .usage-note { margin-top: 20px; font-weight: 750; line-height: 1.55; }
 .generate-area { margin-top: 18px; }
+.design-loading { margin-top: 18px; padding: 20px; border: 2px solid rgba(181,101,29,.35); border-radius: 22px; background: linear-gradient(180deg,#fff,var(--beige-soft)); color: var(--brown); line-height: 1.55; }
+.design-loading strong { display: block; font-size: 19px; }
+.design-loading-time { display: block; margin-top: 8px; font-weight: 900; color: var(--clay-dark); }
+.design-loading-steps { list-style: none; display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; padding: 0; margin: 18px 0; }
+.design-loading-steps li { display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--muted); }
+.design-loading-steps li span { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; border: 2px solid var(--line); background: #fff; }
+.design-loading-steps li.current { color: var(--brown); }
+.design-loading-steps li.current span { background: var(--clay); border-color: var(--clay); color: #fff; animation: design-loading-pulse 1.4s ease-in-out infinite; }
+.design-loading-steps li.done { color: var(--clay-dark); }
+.design-loading-steps li.done span { background: var(--beige); border-color: var(--clay); color: var(--clay-dark); }
+@keyframes design-loading-pulse { 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .design-loading-steps li.current span { animation: none; } }
 .generate-help { font-weight: 850; color: var(--clay-dark); margin: 0 0 10px; }
 .generate-button { min-width: min(100%, 340px); }
 .shopping-number-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 18px 0 20px; padding: 0; }
@@ -328,6 +340,8 @@ textarea:focus { border-color: var(--clay); box-shadow: 0 0 0 4px rgba(181,101,2
   .budget-actions button { padding: 12px 4px; font-size: 15px; }
   .generate-button { width: 100%; min-height: 60px; font-size: 17px; }
   .timer { margin: 12px 0 0; }
+  .design-loading { padding: 18px 16px; }
+  .design-loading-steps { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 400px) {
   .brand-name { font-size: 18px; }

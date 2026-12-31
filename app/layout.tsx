@@ -16,7 +16,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: "AI Interior Design From Your Room Photo | PictureMyRoom", template: "%s | PictureMyRoom" },
-  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in seconds, and shop real furniture inside your budget. First 5 designs free.",
+  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in about a minute, and shop real furniture inside your budget. First 5 designs free.",
   keywords: ["AI interior design", "AI room redesign", "room redesign from photo", "AI interior designer Canada", "shoppable furniture", "budget room makeover", "virtual room designer"],
   applicationName: SITE_NAME,
   authors: [{ name: "Picture My Room", url: SITE_URL }],

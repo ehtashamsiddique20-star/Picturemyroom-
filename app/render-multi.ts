@@ -449,6 +449,16 @@ type SubmitOptions = {
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+// Fal queue status is cheap and completion is the long pole. Poll
+// quickly at first, then back off, instead of sleeping a fixed 2.5s
+// before even the first check. This removes up to about 2.5s of pure
+// waiting after the model has already finished, with no quality change.
+export function renderPollDelayMs(elapsedMs: number): number {
+  if (elapsedMs < 10000) return 700;
+  if (elapsedMs < 30000) return 1200;
+  return 2000;
+}
+
 // One attempt's failure, with the stage it died at. Stage and status go
 // to the server log so the next failure is diagnosable. Detail is a
 // short sanitised provider message, never the photo, prompt or key.
@@ -571,6 +581,7 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
               aspectRatio: opts.aspectRatio,
             });
 
+    const attemptStartedAt = now();
     let queue: { statusUrl: string; responseUrl: string };
     try {
       const res = await opts.fetchFn(endpoint, {
@@ -590,10 +601,19 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
       if (err instanceof RenderAttemptError) throw err;
       throw new RenderAttemptError("submit", "network", sanitiseDetail((err as Error)?.message));
     }
-    log(`[render] mode=${mode} stage=submit status=accepted refs=${refsFor(mode).length}`);
+    const submittedAt = now();
+    log(
+      `[render] mode=${mode} stage=submit status=accepted refs=${refsFor(mode).length} ` +
+        `submitMs=${submittedAt - attemptStartedAt}`
+    );
 
     while (now() < attemptDeadlineMs) {
-      await sleep(Math.min(2500, Math.max(0, attemptDeadlineMs - now())));
+      await sleep(
+        Math.min(
+          renderPollDelayMs(now() - submittedAt),
+          Math.max(0, attemptDeadlineMs - now())
+        )
+      );
       let sj: any;
       try {
         const st = await opts.fetchFn(queue.statusUrl, { headers: opts.headers });
@@ -621,6 +641,10 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
         if (!url || typeof url !== "string") {
           throw new RenderAttemptError("result", "no-image", sanitiseDetail(oj));
         }
+        log(
+          `[render] mode=${mode} stage=complete refs=${refsFor(mode).length} ` +
+            `queueAndModelMs=${now() - submittedAt} attemptMs=${now() - attemptStartedAt}`
+        );
         return {
           imageUrl: url,
           width: Number(oj?.images?.[0]?.width) || 0,
@@ -707,7 +731,8 @@ async function runFalQueue(
   payload: unknown,
   deadlineMs: number,
   mode: string
-): Promise<{ imageUrl: string; width: number; height: number }> {
+): Promise<{ imageUrl: string; width: number; height: number; submitMs: number; queueAndModelMs: number }> {
+  const attemptStartedAt = opts.now();
   let queue: { statusUrl: string; responseUrl: string };
   try {
     const res = await opts.fetchFn(endpoint, {
@@ -725,8 +750,14 @@ async function runFalQueue(
     if (err instanceof RenderAttemptError) throw err;
     throw new RenderAttemptError("submit", "network", sanitiseDetail((err as Error)?.message));
   }
+  const submittedAt = opts.now();
   while (opts.now() < deadlineMs) {
-    await opts.sleep(Math.min(2500, Math.max(0, deadlineMs - opts.now())));
+    await opts.sleep(
+      Math.min(
+        renderPollDelayMs(opts.now() - submittedAt),
+        Math.max(0, deadlineMs - opts.now())
+      )
+    );
     let sj: any;
     try {
       const st = await opts.fetchFn(queue.statusUrl, { headers: opts.headers });
@@ -755,6 +786,8 @@ async function runFalQueue(
         imageUrl: url,
         width: Number(image?.width) || 0,
         height: Number(image?.height) || 0,
+        submitMs: submittedAt - attemptStartedAt,
+        queueAndModelMs: opts.now() - submittedAt,
       };
     }
     if (sj?.status === "FAILED" || sj?.status === "ERROR") {
@@ -792,7 +825,10 @@ export async function submitBriaExact(opts: BriaExactOptions): Promise<RenderOut
   const height = empty.height || opts.photoHeight || 1200;
   const placements = briaPlacements(opts.refs, width, height);
   if (!placements.length) throw new RenderAttemptError("validate", "no-placements");
-  log(`[render] mode=bria-exact stage=empty-room refs=${placements.length} size=${width}x${height}`);
+  log(
+    `[render] mode=bria-exact stage=empty-room refs=${placements.length} size=${width}x${height} ` +
+      `submitMs=${empty.submitMs} queueAndModelMs=${empty.queueAndModelMs}`
+  );
   const embedded = await runFalQueue(
     { fetchFn: opts.fetchFn, headers: opts.headers, sleep, now },
     BRIA_EMBED_ENDPOINT,
@@ -802,7 +838,10 @@ export async function submitBriaExact(opts: BriaExactOptions): Promise<RenderOut
   );
   const outWidth = embedded.width || width;
   const outHeight = embedded.height || height;
-  log(`[render] mode=bria-exact refs=${placements.length} fallback=false`);
+  log(
+    `[render] mode=bria-exact stage=complete refs=${placements.length} fallback=false ` +
+      `submitMs=${embedded.submitMs} queueAndModelMs=${embedded.queueAndModelMs} totalMs=${now() - startedAt}`
+  );
   return {
     imageUrl: embedded.imageUrl,
     width: outWidth,

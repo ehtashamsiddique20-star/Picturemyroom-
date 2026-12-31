@@ -7,7 +7,7 @@ import { GUIDES } from "./guides-data";
 
 export const metadata = pageMetadata({
   title: "AI Interior Design From Your Room Photo",
-  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in seconds, and shop real furniture inside your budget. First 5 designs free.",
+  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in about a minute, and shop real furniture inside your budget. First 5 designs free.",
   path: "/",
   keywords: ["AI interior design", "AI room redesign", "room redesign from photo", "AI interior designer Canada", "shoppable furniture", "budget room makeover"],
 });
@@ -62,7 +62,7 @@ export default function Home() {
       <section className="hero-shell">
         <div className="hero-copy">
           <span className="eyebrow">AI interior design from your photo</span>
-          <h1>Your room, <em>beautifully redesigned</em> in seconds.</h1>
+          <h1>Your room, <em>beautifully redesigned</em> in about a minute.</h1>
           <p>
             Upload one photo and see your own room redesigned in your style, with real
             furniture matched to the picture and a budget that stays under control.
@@ -121,7 +121,7 @@ export default function Home() {
           <div className="card"><div className="icon">✓</div><h3>Honest product matching</h3><p>The exact product your design was built around comes first. Similar alternatives after it are clearly labelled as alternatives.</p></div>
           <div className="card"><div className="icon">$</div><h3>Your budget is the ceiling</h3><p>Pick a budget and the room plan stays inside it. There are always options that fit.</p></div>
           <div className="card"><div className="icon">♥</div><h3>Keep what you love</h3><p>Redesign around the furniture you already own, inside your real room.</p></div>
-          <div className="card"><div className="icon">⚡</div><h3>Fast by design</h3><p>Your first design arrives in seconds, without the long waits other apps are known for.</p></div>
+          <div className="card"><div className="icon">⚡</div><h3>Fast by design</h3><p>Your beautiful design usually arrives in 30 to 90 seconds. We show each step while you wait.</p></div>
           <div className="card"><div className="icon">★</div><h3>No subscription traps</h3><p>Monthly or yearly plans with fixed design numbers. Secure Stripe checkout. Cancel anytime.</p></div>
         </div>
       </section>
