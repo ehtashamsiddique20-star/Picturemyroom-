@@ -20,6 +20,7 @@ import {
   visibleLoadingStages,
   type LoadingStage,
 } from "../loading-progress";
+import { verifiedClaim } from "../relevance-check";
 
 const STYLES = [
   "Warm Minimalist", "South Asian", "Modern", "Scandinavian", "Boho",
@@ -404,6 +405,28 @@ export default function Studio() {
       }
       if (token !== markToken.current) return;
       const merged = reconcileHotspots(Array.from(byPiece.values()), picks);
+      // Cheap relevance check, no paid model. Compare the pictured
+      // crop colour and box shape with the planned product. A strong
+      // mismatch downgrades exact to closest before shopping labels
+      // are trusted. Ambiguous evidence keeps the planned claim.
+      const checkedPicks = await Promise.all(
+        picks.map(async (pick) => {
+          const spot = merged.find((h) => h.piece === pick.piece);
+          if (!spot || pick.claim !== "exact") return pick;
+          const pictured = await averageColour(image, spot);
+          return { ...pick, claim: verifiedClaim(pick, pictured, spot) };
+        })
+      );
+      if (token !== markToken.current) return;
+      if (checkedPicks.some((pick, i) => pick.claim !== picks[i].claim)) {
+        setPlanPicks((current) => {
+          const next = { ...current };
+          for (const pick of checkedPicks)
+            if (next[pick.piece]?.productId === pick.productId)
+              next[pick.piece] = { ...next[pick.piece], claim: pick.claim };
+          return next;
+        });
+      }
       if (merged.length) {
         setHotspots((current) =>
           reconcileHotspots([...reconcileHotspots(current, picks), ...merged], picks)
@@ -507,7 +530,6 @@ export default function Studio() {
   async function runDesign(opts?: {
     styleOverride?: string;
     forced?: { piece: string; product: MatchProduct };
-    engine?: "nano-banana-pro" | "bria-exact";
   }) {
     if (!photo || busy) return;
     const forced = opts?.forced;
@@ -522,7 +544,7 @@ export default function Studio() {
     setMatches([]);
     setMatchDone(false);
     const switching = Boolean(result);
-    setBusy(true); setError(null); setSecs(0); setExactPlacement(opts?.engine === "bria-exact"); setLoadStage("planning");
+    setBusy(true); setError(null); setSecs(0); setExactPlacement(false); setLoadStage("planning");
     setPendingStyle(effectiveStyle);
     if (!switching) { setHotspots([]); setBuyOpen(false); setMatches([]); setMatchDone(false); }
     const t0 = Date.now();
@@ -551,14 +573,7 @@ export default function Studio() {
         `Finish the room surfaces and non shoppable styling in the ${effectiveStyle} look with lighting, cushions, textiles and a plant, without changing any exact planned product, ` +
         `in the same natural light as the photo. Photorealistic, same viewpoint as the uploaded photo.`;
       let picks: PlanPick[] = [];
-      // Owner Exact Pro test reuses the current design picks when the
-      // photo and settings are unchanged, so Seedream and Nano are
-      // compared on the same products. Otherwise it plans normally
-      // from the same photo and settings shown on screen.
-      const reuseCurrentPicks =
-        (opts?.engine === "nano-banana-pro" || opts?.engine === "bria-exact") &&
-        resultFingerprint === snapshotFingerprint &&
-        Object.keys(planPicks).length > 0;
+      const reuseCurrentPicks = false;
       const planStartedAt = Date.now();
       // Session lookup and catalogue planning are independent. Start
       // both together so auth does not add a serial wait before render.
@@ -608,13 +623,13 @@ export default function Studio() {
         byPiece.set(pc, { piece: pc, productId: prod.id, name: prod.name, look: prod.look, colour: prod.colour, claim: "closest" });
       }
       picks = canonicalPicks(Array.from(byPiece.values()));
-      setLoadStage(opts?.engine === "bria-exact" ? "placing" : "designing");
+      setLoadStage("designing");
 
       const renderStartedAt = Date.now();
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authPromise) },
-        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle, roomType, budget, currency, photoWidth: photoDims.w, photoHeight: photoDims.h, detect: false, ...(opts?.engine && usage?.owner ? { engine: opts.engine } : {}) }),
+        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle, roomType, budget, currency, photoWidth: photoDims.w, photoHeight: photoDims.h, detect: false }),
       });
       // Read as text first: some failures (e.g. photo too large) come back as
       // plain text, and parsing them as JSON is what produced the old
@@ -816,7 +831,7 @@ export default function Studio() {
     <main className="wrap studio-wrap">
       <section className="studio-hero studio-hero-compact">
         <h1>Design Studio</h1>
-        <p>Your first 5 designs are free. No account needed. Then 2 designs a week with a free account.</p>
+        <p>Your first 2 designs are free. No account needed. Then 1 design a week with a free account.</p>
         <ol className="studio-steps" aria-label="How it works">
           <li><span>1</span>Add photo</li>
           <li><span>2</span>Choose style and budget</li>
@@ -911,7 +926,7 @@ export default function Studio() {
           {!usage.signedIn ? <> Owner testing? <a href="/login">Sign in with the owner account</a> for unlimited designs.</> : null}
         </p>
       ) : (
-        <p className="usage-note">First 5 designs free. Then 2 designs a week with a free account. Owner testing? <a href="/login">Sign in with the owner account</a> for unlimited designs.</p>
+        <p className="usage-note">First 2 designs free. Then 1 design a week with a free account. Owner testing? <a href="/login">Sign in with the owner account</a> for unlimited designs.</p>
       )}
       <div className="generate-area">
         {!photo && !busy && <p className="generate-help" role="status">Add a photo first to start.</p>}
@@ -919,28 +934,6 @@ export default function Studio() {
         <button className="cta generate-button" disabled={!photo || busy} onClick={generate} aria-describedby="generate-help-text">
           {busy ? "Designing…" : photo ? "Create my design free" : "Add a photo first"}
         </button>
-        {usage?.owner ? (
-          <button
-            className="cta"
-            type="button"
-            disabled={!photo || busy}
-            onClick={() => runDesign({ engine: "nano-banana-pro" })}
-            style={{ marginTop: 12 }}
-          >
-            Exact Pro test · about US$0.15
-          </button>
-        ) : null}
-        {usage?.owner ? (
-          <button
-            className="cta"
-            type="button"
-            disabled={!photo || busy}
-            onClick={() => runDesign({ engine: "bria-exact" })}
-            style={{ marginTop: 12 }}
-          >
-            Bria Exact test · about US$0.45
-          </button>
-        ) : null}
         <span id="generate-help-text" className="sr-only">{photo ? "Creates your design from your photo, style and budget." : "Add a photo first to start."}</span>
         {loadingPanel}
       </div>
@@ -1111,12 +1104,12 @@ export default function Studio() {
               <h2 style={{ marginTop: 0 }}>{numberForPiece(piece) > 0 ? `Number ${numberForPiece(piece)}: ` : ""}Buy the {piece.toLowerCase()}</h2>
               <p style={{ color: "#7a6353", fontWeight: 700, marginTop: 0 }}>
                 {matches[0]?.matchLabel === "The one in your design"
-                  ? "The first product is the exact one your design was built around. Anything after it is a similar alternative, not the same product."
+                  ? "The first product is the exact planned product your design was built around when it is style compatible. Anything after it is a similar alternative, not the same product."
                   : "This number opens the closest real catalogue match. It is not claimed as the exact pictured product. Similar alternatives follow it."}
               </p>
               {matchLoading && (
                 <p style={{ color: "#7a6353", fontWeight: 600 }}>
-                  Finding the exact product first, then similar alternatives.
+                  Finding the planned product first, then similar alternatives.
                 </p>
               )}
               {!matchLoading && matches.length > 0 && (
@@ -1225,7 +1218,7 @@ export default function Studio() {
                       <span className="shopping-number">{n}</span>
                       <span className="shopping-piece">
                         <strong>{pc}</strong>
-                        <small>{planPicks[pc]?.claim === "exact" ? "Exact product. " : "Closest real match, not exact. "}{h ? "Marked on the picture. Tap to shop." : "Not marked on the picture. Tap to shop."}</small>
+                        <small>{planPicks[pc]?.claim === "exact" ? "Exact planned product. " : "Closest real match, not exact. "}{h ? "Marked on the picture. Tap to shop." : "Not marked on the picture. Tap to shop."}</small>
                       </span>
                     </button>
                   </li>
@@ -1243,7 +1236,7 @@ export default function Studio() {
             </div>
 
             <p style={{ color: "#7a6353", fontWeight: 600, marginTop: 20 }}>
-              Exact products are labelled The one in your design. Closest real matches are labelled Closest real match and are never presented as exact. Similar alternatives are labelled clearly and follow.
+              Exact planned products come first when style compatible and are labelled The one in your design. Closest real matches are labelled Closest real match and are never presented as exact. We never promise a pictured piece is 100 percent identical.
             </p>
           </section>
         </>
