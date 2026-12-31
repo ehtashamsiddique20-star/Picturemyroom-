@@ -40,6 +40,8 @@ export type PlanPickInput = {
   name?: string;
   look?: string;
   colour?: string;
+  claim?: "exact" | "closest";
+  styleScore?: number;
 };
 
 export type DetectionBox = {
@@ -161,12 +163,34 @@ export function renderGuidance(pick: PlanPickInput): string {
   const traits = traitsOf(pick).join(", ");
   const look = (pick.look || pick.name || pick.piece).trim();
   const placement = PLACEMENT[pick.piece] || `Show exactly one ${pick.piece.toLowerCase()}, fully visible.`;
+  if (pick.claim === "closest") {
+    return (
+      `Show exactly one ${pick.piece.toLowerCase()} in the chosen style. ` +
+      `The real product linked for this number is only the closest catalogue match, not the exact pictured product, ` +
+      `so do not claim or force the pictured piece to copy ${look}. ${placement}`
+    );
+  }
   return (
     `The ${pick.piece.toLowerCase()} must be this exact real product and no substitute: ${look}` +
     (traits ? `, in ${traits}` : "") +
     `. Copy its exact colour, shape, proportions, material, legs or base, arms or edges, pattern and distinctive details. ` +
-    `Do not redesign it, recolour it, simplify it or replace it with a similar ${pick.piece.toLowerCase()}. ${placement}`
+    `Do not redesign it, recolour it, simplify it or replace it with a similar ${pick.piece.toLowerCase()}. ` +
+    `Style styling must never override this product identity. ${placement}`
   );
+}
+
+export function exactProductLockPrompt(picks: PlanPickInput[]): string {
+  const exact = picks.filter((pick) => pick.claim !== "closest");
+  const closest = picks.filter((pick) => pick.claim === "closest");
+  const exactText = exact.length
+    ? `Exact product lock: ${exact.map((pick) => `exactly one ${pick.piece.toLowerCase()} copied from its reference and named product`).join(", ")}. ` +
+      `No duplicate seating, no matching extra armchairs, no second sofa, and no extra copy of any named piece. ` +
+      `Never change an exact product shape, colour, material, pattern, proportions, legs, arms, edges or details for style. `
+    : "";
+  const closestText = closest.length
+    ? `Closest match pieces are generic style pieces only and must not be presented as exact products: ${closest.map((pick) => pick.piece.toLowerCase()).join(", ")}. `
+    : "";
+  return exactText + closestText;
 }
 
 // Plausibility rules per piece, in image percentages. A box outside these
@@ -345,17 +369,28 @@ export function selectHotspots(
   return kept
     .sort((a, b) => numberFor(a.piece) - numberFor(b.piece))
     .slice(0, 8)
-    .map((c) => ({
-      n: numberFor(c.piece),
-      piece: c.piece,
-      productId: c.productId,
-      x: Math.min(96, Math.max(4, Math.round(c.bx + c.bw / 2))),
-      y: Math.min(96, Math.max(4, Math.round(c.by + c.bh / 2))),
-      bx: c.bx,
-      by: c.by,
-      bw: c.bw,
-      bh: c.bh,
-    }));
+    .map((c) => {
+      const bx = Math.max(0, Math.min(99, c.bx));
+      const by = Math.max(0, Math.min(99, c.by));
+      const bw = Math.max(0, Math.min(c.bw, 100 - bx));
+      const bh = Math.max(0, Math.min(c.bh, 100 - by));
+      // Prefer a point inside the visible piece, not the geometric edge
+      // of a perspective box. Rugs sit a little above box centre so the
+      // dot does not land on bare floor at the near edge. The 8 percent
+      // margin keeps a 42px phone dot fully inside the picture.
+      const yFraction = c.piece === "Rug" ? 0.42 : c.piece === "Curtains" ? 0.45 : 0.5;
+      return {
+        n: numberFor(c.piece),
+        piece: c.piece,
+        productId: c.productId,
+        x: Math.min(92, Math.max(8, Math.round(bx + bw / 2))),
+        y: Math.min(92, Math.max(8, Math.round(by + bh * yFraction))),
+        bx,
+        by,
+        bw,
+        bh,
+      };
+    });
 }
 
 const COLOUR_HEX: Record<string, string> = {
@@ -397,7 +432,7 @@ export type MatchResult = {
 // price closeness to the planned product.
 export function rankMatches(
   products: CatalogueProduct[],
-  input: { piece?: string; style?: string; colour?: string | null; pickId?: string }
+  input: { piece?: string; style?: string; colour?: string | null; pickId?: string; claim?: "exact" | "closest" }
 ): MatchResult {
   const availableProducts = products.filter(isAvailable);
   const namedPick = input.pickId
@@ -445,7 +480,9 @@ export function rankMatches(
       ...p,
       matchLabel:
         pick && p.id === pick.id
-          ? "The one in your design"
+          ? input.claim === "closest"
+            ? "Closest real match"
+            : "The one in your design"
           : pick
             ? "Similar alternative"
             : i === 0

@@ -47,6 +47,7 @@ export type ReferencePick = {
   name?: string;
   look?: string;
   colour?: string;
+  claim?: "exact" | "closest";
 };
 
 // Hero pieces first. The bed has no catalogue piece yet, so the sofa is
@@ -66,8 +67,12 @@ export const REFERENCE_PRIORITY = [
 
 export const MAX_SEEDREAM_INPUTS = 10;
 export const MAX_PRODUCT_REFERENCES = MAX_SEEDREAM_INPUTS - 1;
+export const MAX_NANO_BANANA_INPUTS = 14;
+export const MAX_NANO_BANANA_REFERENCES = MAX_NANO_BANANA_INPUTS - 1;
 export const MAX_FLUX_MULTI_REFERENCES = 5;
 
+export const NANO_BANANA_PRO_ENDPOINT =
+  "https://queue.fal.run/fal-ai/nano-banana-pro/edit";
 export const SEEDREAM_ENDPOINT =
   "https://queue.fal.run/fal-ai/bytedance/seedream/v4.5/edit";
 export const MULTI_ENDPOINT = "https://queue.fal.run/fal-ai/flux-pro/kontext/multi";
@@ -90,14 +95,23 @@ export type ProductReference = {
 // Choose which planned pieces get a reference photo, hero pieces first,
 // one reference per piece, capped. Picks without a usable product photo
 // are skipped and keep their exact text traits in the prompt.
-export function selectProductReferences(picks: ReferencePick[]): ProductReference[] {
+export function selectProductReferences(
+  picks: ReferencePick[],
+  opts?: { includeClosest?: boolean; maxReferences?: number }
+): ProductReference[] {
   const byPiece = new Map<string, ReferencePick>();
   for (const pick of picks) {
+    // Closest matches are not pictured exact products in the normal
+    // visitor path, so their photo is not sent as an exact identity
+    // reference there. The owner Nano test explicitly includes every
+    // valid planned product so the same picks can be compared.
+    if (pick.claim === "closest" && !opts?.includeClosest) continue;
     if (!byPiece.has(pick.piece)) byPiece.set(pick.piece, pick);
   }
   const refs: ProductReference[] = [];
+  const maxReferences = opts?.maxReferences ?? MAX_PRODUCT_REFERENCES;
   for (const piece of REFERENCE_PRIORITY) {
-    if (refs.length >= MAX_PRODUCT_REFERENCES) break;
+    if (refs.length >= maxReferences) break;
     const pick = byPiece.get(piece);
     if (!pick) continue;
     const imageUrl = productImageUrl(pick.productId);
@@ -120,14 +134,19 @@ export function referencePrompt(refs: ProductReference[]): string {
       `No similar substitute. Do not copy the background of Image ${i + 2}.`
     );
   });
+  const lock =
+    `Exact product lock first: identity matters more than style. ` +
+    `Copy every referenced product exactly as photographed. Never change its shape, colour, material, pattern, proportions, legs, arms, edges or details to fit a style. ` +
+    `Place exactly one of each referenced piece. No duplicate seating, no matching extra armchairs, no second sofa, and no extra copy of any referenced piece. `;
   return (
+    lock +
     `Reference images guide this edit. Image 1 is the room photo. ` +
     `Keep the room in Image 1 exactly as it is, with the same walls, windows, doors, ceiling, camera angle and layout, and furnish that room. ` +
     lines.join(" ") +
     ` These are the exact products that will be sold from this picture, so identity matters more than styling. ` +
     `Place exactly one of each referenced piece, fully visible, at a realistic size for the room, with natural shadows and light matching Image 1. ` +
     `Photorealistic result, like a real photograph of the finished room. No text, no labels, no numbers on the picture. ` +
-    `Every other named piece without a reference image must still copy its exact real product as described in words.`
+    `Exact product lock last: check every referenced piece once more. It must be the same product as its reference image, not a style inspired substitute, and it must appear exactly once.`
   );
 }
 
@@ -186,6 +205,44 @@ export function buildSeedreamPayload(req: RenderRequest, refs: ProductReference[
   };
 }
 
+const NANO_ASPECT_RATIOS = new Set([
+  "auto", "21:9", "16:9", "3:2", "4:3", "5:4", "1:1", "4:5", "3:4", "2:3", "9:16",
+]);
+
+// Nano Banana Pro edit schema on fal: prompt, image_urls up to 14
+// inputs, num_images, aspect_ratio, output_format, resolution and
+// limit_generations. 2K is the same US$0.15 test price as 1K. One
+// output only, so one owner tap cannot spend on variations.
+export function buildNanoBananaProPayload(req: RenderRequest, refs: ProductReference[]) {
+  return {
+    prompt: req.prompt,
+    image_urls: [req.imageUrl, ...refs.map((r) => r.imageUrl)].slice(
+      0,
+      MAX_NANO_BANANA_INPUTS
+    ),
+    num_images: 1,
+    aspect_ratio:
+      req.aspectRatio && NANO_ASPECT_RATIOS.has(req.aspectRatio)
+        ? req.aspectRatio
+        : "auto",
+    output_format: "jpeg",
+    resolution: "2K",
+    limit_generations: true,
+  };
+}
+
+// The expensive exact test is owner only. The route passes the owner
+// flag from the server reservation, never a client claim. Every other
+// request stays on the normal Seedream path and guardrails.
+export function resolveRenderEngine(
+  requested: unknown,
+  owner: boolean
+): "nano-banana-pro" | "seedream" {
+  return requested === "nano-banana-pro" && owner
+    ? "nano-banana-pro"
+    : "seedream";
+}
+
 export function buildSinglePayload(req: RenderRequest) {
   return {
     prompt: req.prompt,
@@ -201,7 +258,7 @@ export type RenderOutcome = {
   imageUrl: string;
   width: number;
   height: number;
-  mode: "seedream" | "multi" | "single";
+  mode: "nano-banana-pro" | "seedream" | "multi" | "single";
   fallback: boolean;
   referenceCount: number;
 };
@@ -219,6 +276,8 @@ type FetchFn = (url: string, init?: any) => Promise<any>;
 type SubmitOptions = {
   fetchFn: FetchFn;
   headers: Record<string, string>;
+  engine?: "nano-banana-pro" | "seedream";
+  nanoBananaPrompt?: string;
   seedreamPrompt?: string;
   multiPrompt: string;
   singlePrompt: string;
@@ -302,28 +361,49 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
   }
 
   const refsFor = (mode: RenderOutcome["mode"]) =>
-    mode === "seedream"
-      ? opts.refs.slice(0, MAX_PRODUCT_REFERENCES)
-      : mode === "multi"
-        ? opts.refs.slice(0, MAX_FLUX_MULTI_REFERENCES)
-        : [];
+    mode === "nano-banana-pro"
+      ? opts.refs.slice(0, MAX_NANO_BANANA_REFERENCES)
+      : mode === "seedream"
+        ? opts.refs
+            .filter((ref) => ref.pick.claim !== "closest")
+            .slice(0, MAX_PRODUCT_REFERENCES)
+        : mode === "multi"
+          ? opts.refs
+              .filter((ref) => ref.pick.claim !== "closest")
+              .slice(0, MAX_FLUX_MULTI_REFERENCES)
+          : [];
   const attempt = async (
     mode: RenderOutcome["mode"],
     attemptDeadlineMs: number
   ): Promise<RenderOutcome> => {
     const endpoint =
-      mode === "seedream" ? SEEDREAM_ENDPOINT : mode === "multi" ? MULTI_ENDPOINT : SINGLE_ENDPOINT;
+      mode === "nano-banana-pro"
+        ? NANO_BANANA_PRO_ENDPOINT
+        : mode === "seedream"
+          ? SEEDREAM_ENDPOINT
+          : mode === "multi"
+            ? MULTI_ENDPOINT
+            : SINGLE_ENDPOINT;
     const payload =
-      mode === "seedream"
-        ? buildSeedreamPayload(
+      mode === "nano-banana-pro"
+        ? buildNanoBananaProPayload(
             {
-              prompt: opts.seedreamPrompt || opts.multiPrompt,
+              prompt: opts.nanoBananaPrompt || opts.seedreamPrompt || opts.multiPrompt,
               imageUrl: opts.imageUrl,
               aspectRatio: opts.aspectRatio,
             },
             refsFor(mode)
           )
-        : mode === "multi"
+        : mode === "seedream"
+          ? buildSeedreamPayload(
+              {
+                prompt: opts.seedreamPrompt || opts.multiPrompt,
+                imageUrl: opts.imageUrl,
+                aspectRatio: opts.aspectRatio,
+              },
+              refsFor(mode)
+            )
+          : mode === "multi"
           ? buildMultiPayload(
               { prompt: opts.multiPrompt, imageUrl: opts.imageUrl, aspectRatio: opts.aspectRatio },
               refsFor(mode)
@@ -400,21 +480,30 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
     throw new RenderAttemptError("timeout", "deadline");
   };
 
-  // Chain: Seedream with every reference, then Flux multi with hero
-  // references, then Flux single. Each step only runs when the step
-  // before it returned no image, so one success ends the chain and
-  // the caller reservation is counted once. Seedream takes about 60
-  // seconds per fal docs, so it gets the first share of the budget,
-  // Flux multi the next share, and single keeps the rest.
+  // Normal chain: Seedream with every reference, then Flux multi with
+  // hero references, then Flux single. Owner exact test chain: Nano
+  // Banana Pro first, then the same Seedream chain. Each step only
+  // runs when the step before it returned no image, so one success
+  // ends the chain and the caller reservation is counted once.
+  const useNano = opts.engine === "nano-banana-pro" && useMulti;
   const chain: RenderOutcome["mode"][] = useMulti
-    ? ["seedream", "multi", "single"]
+    ? useNano
+      ? ["nano-banana-pro", "seedream", "multi", "single"]
+      : ["seedream", "multi", "single"]
     : ["single"];
   const totalMs = Math.max(0, opts.deadlineMs - startedAt);
-  const deadlines: Record<string, number> = {
-    seedream: startedAt + Math.floor(totalMs * 0.55),
-    multi: startedAt + Math.floor(totalMs * 0.85),
-    single: opts.deadlineMs,
-  };
+  const deadlines: Record<string, number> = useNano
+    ? {
+        "nano-banana-pro": startedAt + Math.floor(totalMs * 0.45),
+        seedream: startedAt + Math.floor(totalMs * 0.75),
+        multi: startedAt + Math.floor(totalMs * 0.92),
+        single: opts.deadlineMs,
+      }
+    : {
+        seedream: startedAt + Math.floor(totalMs * 0.55),
+        multi: startedAt + Math.floor(totalMs * 0.85),
+        single: opts.deadlineMs,
+      };
   let lastError: RenderAttemptError | null = null;
   for (let i = 0; i < chain.length; i++) {
     const mode = chain[i];
