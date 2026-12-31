@@ -13,6 +13,7 @@ import {
   referencePrompt,
   resolveRenderEngine,
   selectProductReferences,
+  submitBriaExact,
   submitRender,
 } from "../../render-multi";
 import { finishDesign, reserveDesign } from "../../guardrails";
@@ -96,6 +97,8 @@ export async function POST(req: NextRequest) {
             // Server recomputes compatibility. Client claim is ignored.
             claim: assessment.claim,
             styleScore: assessment.score,
+            imageUrl: typeof product.isolatedImage === "string" ? product.isolatedImage : undefined,
+            imageKind: product.imageKind === "isolated" ? "isolated" : product.imageKind === "scene" ? "scene" : "unknown",
           };
         })
         .filter((p): p is PlanPickInput => p !== null)
@@ -158,6 +161,7 @@ export async function POST(req: NextRequest) {
   // budget or bypass normal guardrails.
   const renderEngine = resolveRenderEngine(engine, reservation.usage.owner === true);
   const useNano = renderEngine === "nano-banana-pro";
+  const useBria = renderEngine === "bria-exact";
 
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
   const deadline = Date.now() + 110000;
@@ -166,7 +170,7 @@ export async function POST(req: NextRequest) {
   // and availability check above, so a dead or invented product can
   // never become a reference image.
   const refs = selectProductReferences(validPicks, {
-    includeClosest: useNano,
+    includeClosest: useNano || useBria,
     maxReferences: useNano ? MAX_NANO_BANANA_REFERENCES : undefined,
   });
   // Seedream receives every planned piece reference. Flux multi
@@ -204,25 +208,79 @@ export async function POST(req: NextRequest) {
   const multiPrompt = seedreamRefs.length
     ? `${roomPreservationPrompt()} ${referencePrompt(seedreamRefs.slice(0, 5))} ${fullPrompt}`
     : fullPrompt;
+  const emptyRoomPrompt =
+    `${roomPreservationPrompt()} Edit this exact photo into the same room completely empty. ` +
+    `Remove every movable item: all furniture, seating, tables, rug, lamp, curtains, wall art, plants, decor, boxes, carts, shelving and stored contents. ` +
+    `Keep the identical shell, camera, perspective, walls, windows, doors, ceiling, beams, ducts, fixed lights, skirting and floor outline. Do not replace the room, add windows, move openings or change dimensions. ` +
+    (styleName ? `Restyle surfaces only for ${styleName}. ${surfacePrompt(styleName)} ` : "") +
+    `Override any window dressing instruction: leave windows bare with no curtains. No furniture, no decor, no rug, no lamp, no artwork, no plant and no people. ` +
+    `Clean empty ${roomName.toLowerCase()} ready for exact product placement, photorealistic, same light direction. ` +
+    `${roomPreservationPrompt()}`;
   try {
-    const outcome = await submitRender({
-      fetchFn: fetch,
-      headers,
-      engine: renderEngine,
-      nanoBananaPrompt,
-      seedreamPrompt,
-      multiPrompt,
-      singlePrompt: fullPrompt,
-      imageUrl,
-      aspectRatio: aspectRatioFor(Number(photoWidth) || 0, Number(photoHeight) || 0),
-      refs,
-      deadlineMs: deadline,
-      log: (message) => console.info(message),
-    });
+    let outcome;
+    if (useBria) {
+      try {
+        outcome = await submitBriaExact({
+          fetchFn: fetch,
+          headers,
+          emptyRoomPrompt,
+          imageUrl,
+          aspectRatio: aspectRatioFor(Number(photoWidth) || 0, Number(photoHeight) || 0),
+          refs,
+          orderedPieces: canonicalPicks(validPicks.map((pick) => ({
+            piece: pick.piece,
+            productId: pick.productId || "",
+            name: pick.name || "",
+            look: pick.look || "",
+          }))).map((pick) => pick.piece),
+          photoWidth: Number(photoWidth) || 0,
+          photoHeight: Number(photoHeight) || 0,
+          deadlineMs: deadline,
+          log: (message) => console.info(message),
+        });
+      } catch (briaError) {
+        // Fallback only because Bria returned no image. The normal
+        // generative chain may still give a design, but exact claims
+        // are downgraded below because outcome mode is not bria-exact.
+        console.info("[render] mode=bria-exact stage=fallback status=no-image, using seedream chain");
+        outcome = await submitRender({
+          fetchFn: fetch,
+          headers,
+          engine: "seedream",
+          nanoBananaPrompt,
+          seedreamPrompt,
+          multiPrompt,
+          singlePrompt: fullPrompt,
+          imageUrl,
+          aspectRatio: aspectRatioFor(Number(photoWidth) || 0, Number(photoHeight) || 0),
+          refs,
+          deadlineMs: deadline,
+          log: (message) => console.info(message),
+        });
+        outcome = { ...outcome, fallback: true };
+      }
+    } else {
+      outcome = await submitRender({
+        fetchFn: fetch,
+        headers,
+        engine: renderEngine,
+        nanoBananaPrompt,
+        seedreamPrompt,
+        multiPrompt,
+        singlePrompt: fullPrompt,
+        imageUrl,
+        aspectRatio: aspectRatioFor(Number(photoWidth) || 0, Number(photoHeight) || 0),
+        refs,
+        deadlineMs: deadline,
+        log: (message) => console.info(message),
+      });
+    }
     const hotspots =
-      detect === false
-        ? []
-        : await detectHotspots(outcome.imageUrl, validPicks, key, Date.now() + 35000, outcome.width, outcome.height);
+      outcome.mode === "bria-exact" && outcome.hotspots?.length
+        ? outcome.hotspots
+        : detect === false
+          ? []
+          : await detectHotspots(outcome.imageUrl, validPicks, key, Date.now() + 35000, outcome.width, outcome.height);
     await finishDesign(reservationId, "completed");
     return NextResponse.json({
       image: outcome.imageUrl,
@@ -248,15 +306,22 @@ export async function POST(req: NextRequest) {
           // Nano exact claims also require that piece reference was
           // actually sent and the product passed style compatibility.
           claim:
-            pick.claim === "exact" &&
-            (outcome.mode === "seedream" || outcome.mode === "nano-banana-pro") &&
-            refs.some((ref) => ref.pick.productId === pick.productId)
+            outcome.mode === "bria-exact" &&
+            outcome.placements?.some((placement) => placement.productId === pick.productId)
               ? "exact"
-              : "closest",
+              : pick.claim === "exact" &&
+                  (outcome.mode === "seedream" || outcome.mode === "nano-banana-pro") &&
+                  refs.some((ref) => ref.pick.productId === pick.productId)
+                ? "exact"
+                : "closest",
           styleScore: pick.styleScore,
         }))
       ),
-      referenceProductIds: refs.map((ref) => ref.pick.productId),
+      referenceProductIds:
+        outcome.mode === "bria-exact" && outcome.placements
+          ? outcome.placements.map((placement) => placement.productId)
+          : refs.map((ref) => ref.pick.productId),
+      placements: outcome.placements ?? [],
     });
   } catch (err) {
     if (err instanceof RenderServiceError) return fail(err.message, err.status);
