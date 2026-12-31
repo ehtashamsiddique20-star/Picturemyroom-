@@ -85,9 +85,9 @@ const siteJsonLd = {
       offers: [
         { "@type": "Offer", name: "Free", price: "0", priceCurrency: "CAD", description: "2 free trial designs with no account, then 1 design a week with a free account." },
         { "@type": "Offer", name: "Gold monthly", price: "25", priceCurrency: "CAD", description: "100 designs a month, saved projects on your device and downloads.", priceSpecification: { "@type": "UnitPriceSpecification", price: "25", priceCurrency: "CAD", billingDuration: "P1M" } },
-        { "@type": "Offer", name: "Gold yearly", price: "249", priceCurrency: "CAD", description: "100 designs a month, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "249", priceCurrency: "CAD", billingDuration: "P1Y" } },
-        { "@type": "Offer", name: "Premium monthly", price: "45", priceCurrency: "CAD", description: "300 designs a month, pro features and commercial use.", priceSpecification: { "@type": "UnitPriceSpecification", price: "45", priceCurrency: "CAD", billingDuration: "P1M" } },
-        { "@type": "Offer", name: "Premium yearly", price: "449", priceCurrency: "CAD", description: "300 designs a month, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "449", priceCurrency: "CAD", billingDuration: "P1Y" } },
+        { "@type": "Offer", name: "Gold yearly", price: "249", priceCurrency: "CAD", description: "100 designs a month, saved projects on your device, downloads, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "249", priceCurrency: "CAD", billingDuration: "P1Y" } },
+        { "@type": "Offer", name: "Premium monthly", price: "45", priceCurrency: "CAD", description: "200 designs a month, saved projects on your device, downloads and commercial use.", priceSpecification: { "@type": "UnitPriceSpecification", price: "45", priceCurrency: "CAD", billingDuration: "P1M" } },
+        { "@type": "Offer", name: "Premium yearly", price: "449", priceCurrency: "CAD", description: "200 designs a month, saved projects on your device, downloads, commercial use, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "449", priceCurrency: "CAD", billingDuration: "P1Y" } },
       ],
     },
   ],

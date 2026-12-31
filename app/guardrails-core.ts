@@ -6,7 +6,7 @@ export const PLAN_LIMITS = {
   trial: 2,
   free: 1,
   gold: 100,
-  premium: 300,
+  premium: 200,
 } as const;
 
 export type GuardrailPlan = keyof typeof PLAN_LIMITS;

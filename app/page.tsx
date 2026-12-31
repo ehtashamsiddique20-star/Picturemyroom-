@@ -21,7 +21,7 @@ const EXAMPLE_IMG =
 const FAQS = [
   {
     q: "How many designs do I get for free?",
-    a: "Your first 2 designs are free and you do not need an account. After that, a free account gives you 1 design every week. Gold gives you 100 designs a month and Premium gives you 300 designs a month.",
+    a: "Your first 2 designs are free and you do not need an account. After that, a free account gives you 1 design every week. Gold gives you 100 designs a month and Premium gives you 200 designs a month.",
   },
   {
     q: "Will the furniture in my design be real?",
