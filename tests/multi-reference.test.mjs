@@ -229,7 +229,7 @@ const baseOpts = {
     { json: { status: "IN_PROGRESS" } },
     { json: { status: "IN_PROGRESS" } },
     { json: { status: "IN_PROGRESS" } },
-    { json: { status: "IN_PROGRESS" } },
+    ...Array.from({ length: 12 }, () => ({ json: { status: "IN_PROGRESS" } })),
     { json: { status_url: "https://queue.fal.run/status/3f", response_url: "https://queue.fal.run/result/3f" } },
     { json: { status: "COMPLETED" } },
     { json: { images: [{ url: "https://fal.media/after-timeout.jpg", width: 800, height: 600 }] } },

@@ -80,6 +80,13 @@ export const SEEDREAM_ENDPOINT =
 export const MULTI_ENDPOINT = "https://queue.fal.run/fal-ai/flux-pro/kontext/multi";
 export const SINGLE_ENDPOINT = "https://queue.fal.run/fal-ai/flux-pro/kontext";
 export const BRIA_EMBED_ENDPOINT = "https://queue.fal.run/bria/embed-product";
+// Bria RMBG 2.0 on fal. Schema verified 2026-12-31: required
+// image_url, optional prompt to choose the subject, optional
+// sync_mode. Prompt guided cutout is US$0.03 per image. Embed Product
+// examples use isolated product images, while most catalogue photos
+// are room scenes, so scene photos must be cut out before embedding.
+export const BRIA_CUTOUT_ENDPOINT =
+  "https://queue.fal.run/fal-ai/bria/background/remove";
 
 // Stable product photo on our own domain. Only plain numeric catalogue
 // ids are accepted, so a forged pick can never point the model at an
@@ -278,6 +285,11 @@ export type RenderOutcome = {
   placements?: BriaPlacement[];
   hotspots?: BriaHotspot[];
   emptyRoomUrl?: string;
+  embeddedCount?: number;
+  cutoutCount?: number;
+  briaBatchCount?: number;
+  emptyRoomWidth?: number;
+  emptyRoomHeight?: number;
 };
 
 
@@ -285,6 +297,8 @@ export type BriaPlacement = {
   piece: string;
   productId?: string;
   imageUrl: string;
+  sourceImageUrl?: string;
+  imageKind?: "isolated" | "scene" | "unknown" | "cutout";
   coordinates: { x: number; y: number; width: number; height: number };
 };
 
@@ -355,6 +369,8 @@ export function briaPlacements(
       piece,
       productId: ref.pick.productId,
       imageUrl: ref.imageUrl,
+      sourceImageUrl: ref.imageUrl,
+      imageKind: ref.pick.imageKind || "unknown",
       coordinates: {
         x: Math.round(fx * safeWidth),
         y: Math.round(fy * safeHeight),
@@ -380,6 +396,66 @@ export function buildBriaEmbedPayload(
     seed,
     sync_mode: false,
   };
+}
+
+export function buildBriaCutoutPayload(ref: ProductReference) {
+  return {
+    image_url: ref.imageUrl,
+    prompt:
+      `only the ${ref.pick.piece.toLowerCase()} product, complete and fully visible, ` +
+      `without the room, floor, wall, people or any other furniture`,
+    sync_mode: false,
+  };
+}
+
+// Coordinates must be in the empty room image pixel space returned by
+// Seedream, not the uploaded photo space. If Seedream omits dimensions,
+// preserve the photo aspect at a 2048px long edge rather than guessing
+// a landscape canvas for a portrait room.
+export function resolveBriaCanvasDimensions(
+  emptyWidth: number,
+  emptyHeight: number,
+  photoWidth = 0,
+  photoHeight = 0
+): { width: number; height: number; source: "empty-room" | "photo-aspect" | "default" } {
+  if (emptyWidth > 0 && emptyHeight > 0) {
+    return { width: Math.round(emptyWidth), height: Math.round(emptyHeight), source: "empty-room" };
+  }
+  if (photoWidth > 0 && photoHeight > 0) {
+    const scale = 2048 / Math.max(photoWidth, photoHeight);
+    return {
+      width: Math.max(1, Math.round(photoWidth * scale)),
+      height: Math.max(1, Math.round(photoHeight * scale)),
+      source: "photo-aspect",
+    };
+  }
+  return { width: 1600, height: 1200, source: "default" };
+}
+
+export function scaleBriaPlacements(
+  placements: BriaPlacement[],
+  fromWidth: number,
+  fromHeight: number,
+  toWidth: number,
+  toHeight: number
+): BriaPlacement[] {
+  if (!fromWidth || !fromHeight || !toWidth || !toHeight) return placements;
+  const sx = toWidth / fromWidth;
+  const sy = toHeight / fromHeight;
+  return placements.map((placement) => {
+    const c = placement.coordinates;
+    const x = Math.min(toWidth - 1, Math.max(0, Math.round(c.x * sx)));
+    const y = Math.min(toHeight - 1, Math.max(0, Math.round(c.y * sy)));
+    return {
+      ...placement,
+      coordinates: {
+        x,
+        y,
+        width: Math.max(1, Math.min(toWidth - x, Math.round(c.width * sx))),
+        height: Math.max(1, Math.min(toHeight - y, Math.round(c.height * sy))),
+      },
+    };
+  });
 }
 
 // Numbers come from the placement boxes themselves. No Florence
@@ -448,6 +524,16 @@ type SubmitOptions = {
 };
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+// Fal queue status is cheap and completion is the long pole. Poll
+// quickly at first, then back off, instead of sleeping a fixed 2.5s
+// before even the first check. This removes up to about 2.5s of pure
+// waiting after the model has already finished, with no quality change.
+export function renderPollDelayMs(elapsedMs: number): number {
+  if (elapsedMs < 10000) return 700;
+  if (elapsedMs < 30000) return 1200;
+  return 2000;
+}
 
 // One attempt's failure, with the stage it died at. Stage and status go
 // to the server log so the next failure is diagnosable. Detail is a
@@ -571,6 +657,7 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
               aspectRatio: opts.aspectRatio,
             });
 
+    const attemptStartedAt = now();
     let queue: { statusUrl: string; responseUrl: string };
     try {
       const res = await opts.fetchFn(endpoint, {
@@ -590,10 +677,19 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
       if (err instanceof RenderAttemptError) throw err;
       throw new RenderAttemptError("submit", "network", sanitiseDetail((err as Error)?.message));
     }
-    log(`[render] mode=${mode} stage=submit status=accepted refs=${refsFor(mode).length}`);
+    const submittedAt = now();
+    log(
+      `[render] mode=${mode} stage=submit status=accepted refs=${refsFor(mode).length} ` +
+        `submitMs=${submittedAt - attemptStartedAt}`
+    );
 
     while (now() < attemptDeadlineMs) {
-      await sleep(Math.min(2500, Math.max(0, attemptDeadlineMs - now())));
+      await sleep(
+        Math.min(
+          renderPollDelayMs(now() - submittedAt),
+          Math.max(0, attemptDeadlineMs - now())
+        )
+      );
       let sj: any;
       try {
         const st = await opts.fetchFn(queue.statusUrl, { headers: opts.headers });
@@ -621,6 +717,10 @@ export async function submitRender(opts: SubmitOptions): Promise<RenderOutcome> 
         if (!url || typeof url !== "string") {
           throw new RenderAttemptError("result", "no-image", sanitiseDetail(oj));
         }
+        log(
+          `[render] mode=${mode} stage=complete refs=${refsFor(mode).length} ` +
+            `queueAndModelMs=${now() - submittedAt} attemptMs=${now() - attemptStartedAt}`
+        );
         return {
           imageUrl: url,
           width: Number(oj?.images?.[0]?.width) || 0,
@@ -699,6 +799,7 @@ type BriaExactOptions = {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   log?: (message: string) => void;
+  verifyImageBytes?: boolean;
 };
 
 async function runFalQueue(
@@ -707,7 +808,8 @@ async function runFalQueue(
   payload: unknown,
   deadlineMs: number,
   mode: string
-): Promise<{ imageUrl: string; width: number; height: number }> {
+): Promise<{ imageUrl: string; width: number; height: number; fileSize: number; submitMs: number; queueAndModelMs: number }> {
+  const attemptStartedAt = opts.now();
   let queue: { statusUrl: string; responseUrl: string };
   try {
     const res = await opts.fetchFn(endpoint, {
@@ -725,8 +827,14 @@ async function runFalQueue(
     if (err instanceof RenderAttemptError) throw err;
     throw new RenderAttemptError("submit", "network", sanitiseDetail((err as Error)?.message));
   }
+  const submittedAt = opts.now();
   while (opts.now() < deadlineMs) {
-    await opts.sleep(Math.min(2500, Math.max(0, deadlineMs - opts.now())));
+    await opts.sleep(
+      Math.min(
+        renderPollDelayMs(opts.now() - submittedAt),
+        Math.max(0, deadlineMs - opts.now())
+      )
+    );
     let sj: any;
     try {
       const st = await opts.fetchFn(queue.statusUrl, { headers: opts.headers });
@@ -755,6 +863,9 @@ async function runFalQueue(
         imageUrl: url,
         width: Number(image?.width) || 0,
         height: Number(image?.height) || 0,
+        fileSize: Number(image?.file_size) || 0,
+        submitMs: submittedAt - attemptStartedAt,
+        queueAndModelMs: opts.now() - submittedAt,
       };
     }
     if (sj?.status === "FAILED" || sj?.status === "ERROR") {
@@ -764,12 +875,53 @@ async function runFalQueue(
   throw new RenderAttemptError("timeout", `${mode}-deadline`);
 }
 
-// Owner Bria Exact test. Step one empties and restyles the shell with
-// Seedream and no product references, so style cannot invent a set.
-// Step two embeds the real catalogue product images at explicit pixel
-// coordinates with Bria. Any failure before a Bria image throws to the
-// route, which falls back once to the normal generative chain and
-// downgrades exact claims there.
+// Cutouts are cached by product and source image in the warm server
+// process. A catalogue isolatedImage, when recorded, always wins and
+// never pays for another cutout. Fal cutout URLs are not written into
+// catalogue data because hosted result URLs may expire.
+const briaCutoutCache = new Map<string, Promise<string>>();
+export function clearBriaCutoutCache() {
+  briaCutoutCache.clear();
+}
+
+async function imageFingerprint(
+  fetchFn: FetchFn,
+  url: string,
+  cache: Map<string, Promise<string | null>>
+): Promise<string | null> {
+  if (!cache.has(url)) {
+    cache.set(
+      url,
+      (async () => {
+        try {
+          const res = await fetchFn(url);
+          if (!res?.ok || typeof res.arrayBuffer !== "function") return null;
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          if (!bytes.length) return null;
+          let hash = 2166136261;
+          for (let i = 0; i < bytes.length; i++) {
+            hash ^= bytes[i];
+            hash = Math.imul(hash, 16777619);
+          }
+          return `${bytes.length}:${hash >>> 0}`;
+        } catch {
+          return null;
+        }
+      })()
+    );
+  }
+  return cache.get(url) as Promise<string | null>;
+}
+
+// Owner Bria Exact test. Tash live Boho test returned an empty styled
+// room with seven placement numbers and no visible products. Audit:
+// one embed call carried seven room-scene catalogue photos. Bria Embed
+// examples use isolated products, so scene photos can be ignored and
+// the background returned. Robust pipeline: empty shell, guided
+// cutout for every non-isolated product, embed in batches of two,
+// verify every batch changed the background, retry an unchanged batch
+// as singletons, and fail honestly instead of labelling an empty room
+// exact. Any failure throws to the route.
 export async function submitBriaExact(opts: BriaExactOptions): Promise<RenderOutcome> {
   const sleep = opts.sleep || defaultSleep;
   const now = opts.now || Date.now;
@@ -778,6 +930,7 @@ export async function submitBriaExact(opts: BriaExactOptions): Promise<RenderOut
   const startedAt = now();
   const totalMs = Math.max(0, opts.deadlineMs - startedAt);
   const emptyDeadline = startedAt + Math.floor(totalMs * 0.45);
+  const cutoutDeadline = startedAt + Math.floor(totalMs * 0.68);
   const empty = await runFalQueue(
     { fetchFn: opts.fetchFn, headers: opts.headers, sleep, now },
     SEEDREAM_ENDPOINT,
@@ -788,31 +941,150 @@ export async function submitBriaExact(opts: BriaExactOptions): Promise<RenderOut
     emptyDeadline,
     "bria-empty-room"
   );
-  const width = empty.width || opts.photoWidth || 1600;
-  const height = empty.height || opts.photoHeight || 1200;
-  const placements = briaPlacements(opts.refs, width, height);
-  if (!placements.length) throw new RenderAttemptError("validate", "no-placements");
-  log(`[render] mode=bria-exact stage=empty-room refs=${placements.length} size=${width}x${height}`);
-  const embedded = await runFalQueue(
-    { fetchFn: opts.fetchFn, headers: opts.headers, sleep, now },
-    BRIA_EMBED_ENDPOINT,
-    buildBriaEmbedPayload(empty.imageUrl, placements, opts.seed),
-    opts.deadlineMs,
-    "bria-exact"
+  const canvas = resolveBriaCanvasDimensions(
+    empty.width,
+    empty.height,
+    opts.photoWidth || 0,
+    opts.photoHeight || 0
   );
-  const outWidth = embedded.width || width;
-  const outHeight = embedded.height || height;
-  log(`[render] mode=bria-exact refs=${placements.length} fallback=false`);
+  let width = canvas.width;
+  let height = canvas.height;
+  let placements = briaPlacements(opts.refs, width, height);
+  if (!placements.length) throw new RenderAttemptError("validate", "no-placements");
+  log(
+    `[render] mode=bria-exact stage=empty-room refs=${placements.length} ` +
+      `emptySize=${empty.width}x${empty.height} canvas=${width}x${height} canvasSource=${canvas.source} ` +
+      `submitMs=${empty.submitMs} queueAndModelMs=${empty.queueAndModelMs}`
+  );
+
+  const refByPiece = new Map(opts.refs.map((ref) => [ref.pick.piece, ref]));
+  let cutoutCount = 0;
+  placements = await Promise.all(
+    placements.map(async (placement) => {
+      const ref = refByPiece.get(placement.piece);
+      if (!ref || placement.imageKind === "isolated") return placement;
+      const cacheKey = `${placement.productId || placement.piece}|${placement.imageUrl}`;
+      if (!briaCutoutCache.has(cacheKey)) {
+        briaCutoutCache.set(
+          cacheKey,
+          runFalQueue(
+            { fetchFn: opts.fetchFn, headers: opts.headers, sleep, now },
+            BRIA_CUTOUT_ENDPOINT,
+            buildBriaCutoutPayload(ref),
+            cutoutDeadline,
+            "bria-cutout"
+          ).then((cutout) => cutout.imageUrl)
+        );
+      }
+      try {
+        const cutoutUrl = await briaCutoutCache.get(cacheKey);
+        cutoutCount += 1;
+        return { ...placement, imageUrl: cutoutUrl as string, imageKind: "cutout" as const };
+      } catch (err) {
+        briaCutoutCache.delete(cacheKey);
+        log(
+          `[render] mode=bria-exact stage=cutout piece=${placement.piece} status=failed, using catalogue photo`
+        );
+        return placement;
+      }
+    })
+  );
+  log(
+    `[render] mode=bria-exact stage=cutouts ready=${placements.filter((p) => p.imageKind === "cutout" || p.imageKind === "isolated").length}/${placements.length}`
+  );
+
+  const fingerprints = new Map<string, Promise<string | null>>();
+  let backgroundUrl = empty.imageUrl;
+  let embeddedCount = 0;
+  let batchCount = 0;
+
+  const embedBatch = async (
+    batch: BriaPlacement[],
+    seedOffset: number
+  ): Promise<{ imageUrl: string; width: number; height: number }> => {
+    const beforeUrl = backgroundUrl;
+    const beforeFingerprint = opts.verifyImageBytes
+      ? await imageFingerprint(opts.fetchFn, beforeUrl, fingerprints)
+      : null;
+    const embedded = await runFalQueue(
+      { fetchFn: opts.fetchFn, headers: opts.headers, sleep, now },
+      BRIA_EMBED_ENDPOINT,
+      buildBriaEmbedPayload(beforeUrl, batch, (opts.seed ?? 5555) + seedOffset),
+      opts.deadlineMs,
+      "bria-exact"
+    );
+    const outWidth = embedded.width || width;
+    const outHeight = embedded.height || height;
+    const aspectDrift = Math.abs(outWidth / outHeight - width / height);
+    const afterFingerprint = opts.verifyImageBytes
+      ? await imageFingerprint(opts.fetchFn, embedded.imageUrl, fingerprints)
+      : null;
+    const unchanged =
+      embedded.imageUrl === beforeUrl ||
+      (beforeFingerprint !== null && beforeFingerprint === afterFingerprint);
+    log(
+      `[render] mode=bria-exact stage=embed pieces=${batch.map((p) => p.piece).join("+")} ` +
+        `canvas=${width}x${height} output=${outWidth}x${outHeight} changed=${!unchanged} ` +
+        `boxes=${batch.map((p) => `${p.coordinates.x},${p.coordinates.y},${p.coordinates.width}x${p.coordinates.height}`).join(";")}`
+    );
+    if (unchanged) throw new RenderAttemptError("result", "unchanged-output");
+    if (outWidth <= 0 || outHeight <= 0 || aspectDrift > 0.03) {
+      throw new RenderAttemptError("result", "bad-output-dimensions");
+    }
+    return { imageUrl: embedded.imageUrl, width: outWidth, height: outHeight };
+  };
+
+  const applyEmbed = (result: { imageUrl: string; width: number; height: number }, count: number) => {
+    if (result.width !== width || result.height !== height) {
+      placements = scaleBriaPlacements(placements, width, height, result.width, result.height);
+      width = result.width;
+      height = result.height;
+    }
+    backgroundUrl = result.imageUrl;
+    embeddedCount += count;
+    batchCount += 1;
+  };
+
+  for (let i = 0; i < placements.length; i += 2) {
+    const batch = placements.slice(i, i + 2);
+    try {
+      applyEmbed(await embedBatch(batch, i), batch.length);
+    } catch (err) {
+      const e = err as RenderAttemptError;
+      if (e.status !== "unchanged-output" || batch.length === 1) throw err;
+      log(
+        `[render] mode=bria-exact stage=embed-retry pieces=${batch.map((p) => p.piece).join("+")} reason=unchanged-output, retrying singletons`
+      );
+      for (const placement of batch) {
+        // Refresh coordinates in case a prior singleton changed size.
+        const current = placements.find((p) => p.piece === placement.piece) || placement;
+        applyEmbed(await embedBatch([current], i + 101), 1);
+      }
+    }
+  }
+
+  if (embeddedCount !== placements.length || backgroundUrl === empty.imageUrl) {
+    throw new RenderAttemptError("result", "incomplete-embed");
+  }
+  log(
+    `[render] mode=bria-exact stage=complete embedded=${embeddedCount}/${placements.length} ` +
+      `cutouts=${cutoutCount} batches=${batchCount} output=${width}x${height} totalMs=${now() - startedAt}`
+  );
   return {
-    imageUrl: embedded.imageUrl,
-    width: outWidth,
-    height: outHeight,
+    imageUrl: backgroundUrl,
+    width,
+    height,
     mode: "bria-exact",
     fallback: false,
     referenceCount: placements.length,
     placements,
     hotspots: briaHotspots(placements, width, height, opts.orderedPieces),
     emptyRoomUrl: empty.imageUrl,
+    embeddedCount,
+    cutoutCount,
+    briaBatchCount: batchCount,
+    emptyRoomWidth: canvas.width,
+    emptyRoomHeight: canvas.height,
   };
 }
 

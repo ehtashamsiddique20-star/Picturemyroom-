@@ -62,6 +62,10 @@ export type DetectOptions = {
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+// Florence status checks are cheap. A 350ms poll notices completion
+// sooner than the old fixed 600ms sleep without adding model calls.
+export const DETECT_POLL_MS = 350;
+
 async function detectBoxes(
   imageUrl: string,
   phrase: string,
@@ -92,7 +96,7 @@ async function detectBoxes(
       if (!submit.ok) {
         log(`[detect] submit failed status=${submit.status} piece=${piece} attempt=${attempt + 1}`);
         if ((submit.status === 429 || submit.status >= 500) && attempt === 0) {
-          await sleep(900);
+          await sleep(450);
           continue;
         }
         return [];
@@ -107,7 +111,7 @@ async function detectBoxes(
     } catch {
       log(`[detect] submit network error piece=${piece} attempt=${attempt + 1}`);
       if (attempt === 0) {
-        await sleep(900);
+        await sleep(450);
         continue;
       }
       return [];
@@ -115,7 +119,7 @@ async function detectBoxes(
   }
 
   while (now() < callDeadline) {
-    await sleep(600);
+    await sleep(DETECT_POLL_MS);
     let sj: any = null;
     try {
       const st = await fetchFn(statusUrl, { headers });
@@ -135,14 +139,14 @@ async function detectBoxes(
       try {
         const out = await fetchFn(responseUrl, { headers });
         if (!out.ok) {
-          await sleep(600);
+          await sleep(DETECT_POLL_MS);
           continue;
         }
         const oj = await out.json().catch(() => null);
         if (!oj) return [];
         return parseFlorenceBoxes(oj, piece, imgW, imgH);
       } catch {
-        await sleep(600);
+        await sleep(DETECT_POLL_MS);
       }
     }
     log(`[detect] result fetch failed piece=${piece}`);
@@ -173,6 +177,7 @@ export async function detectHotspots(
   };
   const planned = picks.filter((p) => PIECE_ORDER.includes(p.piece));
   const targets: PlanPickInput[] = planned.length ? planned : PIECE_ORDER.map((piece) => ({ piece }));
+  const detectStartedAt = opts.now();
   const found = new Map<string, DetectionCandidate>();
   const remaining = () => Math.max(0, hardDeadline - opts.now());
   const missing = () => targets.filter((p) => !found.has(p.piece));
@@ -196,7 +201,7 @@ export async function detectHotspots(
     for (const candidate of assignBroadBoxes(boxes, targets)) {
       if (!found.has(candidate.piece)) found.set(candidate.piece, candidate);
     }
-    opts.log(`[detect] pass1 broad found=${found.size} of=${targets.length} boxes=${boxes.length}`);
+    opts.log(`[detect] pass1 broad found=${found.size} of=${targets.length} boxes=${boxes.length} elapsedMs=${opts.now() - detectStartedAt}`);
   }
 
   // Pass 2: one short generic phrase per missing piece, at most four
@@ -217,7 +222,7 @@ export async function detectHotspots(
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, missing1.length) }, worker));
-    opts.log(`[detect] pass2 generic found=${found.size} of=${targets.length}`);
+    opts.log(`[detect] pass2 generic found=${found.size} of=${targets.length} elapsedMs=${opts.now() - detectStartedAt}`);
   }
 
   // Pass 3: specific and alternate wordings for pieces still missing.
@@ -242,7 +247,7 @@ export async function detectHotspots(
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, missing2.length) }, worker));
-    opts.log(`[detect] pass3 alternate found=${found.size} of=${targets.length}`);
+    opts.log(`[detect] pass3 alternate found=${found.size} of=${targets.length} elapsedMs=${opts.now() - detectStartedAt}`);
   }
 
   // Pass 4: one last broad call with plain furniture words for anything
@@ -258,9 +263,12 @@ export async function detectHotspots(
     for (const candidate of assignBroadBoxes(boxes, missing3)) {
       if (!found.has(candidate.piece)) found.set(candidate.piece, candidate);
     }
-    opts.log(`[detect] pass4 broad found=${found.size} of=${targets.length} boxes=${boxes.length}`);
+    opts.log(`[detect] pass4 broad found=${found.size} of=${targets.length} boxes=${boxes.length} elapsedMs=${opts.now() - detectStartedAt}`);
   }
 
+  opts.log(
+    `[detect] complete found=${found.size} of=${targets.length} totalMs=${opts.now() - detectStartedAt}`
+  );
   return selectHotspots(
     Array.from(found.values()),
     targets.map((pick) => pick.piece)

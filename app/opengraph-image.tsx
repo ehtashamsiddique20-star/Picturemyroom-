@@ -17,7 +17,7 @@ export default function OpenGraphImage() {
           <div style={{ fontSize: 46, fontWeight: 700 }}>PictureMyRoom</div>
         </div>
         <div style={{ fontSize: 64, lineHeight: 1.08, marginTop: 34, maxWidth: 980 }}>
-          Your room, beautifully redesigned in seconds.
+          Your room, beautifully redesigned in about a minute.
         </div>
         <div style={{ fontSize: 29, lineHeight: 1.35, marginTop: 26, color: "#7a6353", fontFamily: "Arial, sans-serif", maxWidth: 930 }}>
           Upload one photo. Shop real furniture matched to the design, inside your budget. First 5 designs free.
