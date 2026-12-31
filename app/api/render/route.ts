@@ -175,7 +175,7 @@ export async function POST(req: NextRequest) {
   const useBria = renderEngine === "bria-exact";
 
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
-  const deadline = Date.now() + 110000;
+  const deadline = Date.now() + (useBria ? 115000 : 110000);
   // Product reference photos for the hero pieces, from available
   // catalogue products only. validPicks already passed the catalogue
   // and availability check above, so a dead or invented product can
@@ -248,28 +248,18 @@ export async function POST(req: NextRequest) {
           photoWidth: Number(photoWidth) || 0,
           photoHeight: Number(photoHeight) || 0,
           deadlineMs: deadline,
+          verifyImageBytes: true,
           log: (message) => console.info(message),
         });
       } catch (briaError) {
-        // Fallback only because Bria returned no image. The normal
-        // generative chain may still give a design, but exact claims
-        // are downgraded below because outcome mode is not bria-exact.
-        console.info("[render] mode=bria-exact stage=fallback status=no-image, using seedream chain");
-        outcome = await submitRender({
-          fetchFn: fetch,
-          headers,
-          engine: "seedream",
-          nanoBananaPrompt,
-          seedreamPrompt,
-          multiPrompt,
-          singlePrompt: fullPrompt,
-          imageUrl,
-          aspectRatio: aspectRatioFor(Number(photoWidth) || 0, Number(photoHeight) || 0),
-          refs,
-          deadlineMs: deadline,
-          log: (message) => console.info(message),
-        });
-        outcome = { ...outcome, fallback: true };
+        // Honest failure. Tash live test showed an empty room labelled
+        // exact, so an unchanged or incomplete Bria embed must never
+        // be presented as a finished exact design or quietly replaced.
+        console.info("[render] mode=bria-exact stage=failed status=honest-failure");
+        return fail(
+          "Exact placement could not put every real product into your room, so no exact design was shown. Please tap Bria Exact test again.",
+          502
+        );
       }
     } else {
       outcome = await submitRender({
@@ -348,6 +338,11 @@ export async function POST(req: NextRequest) {
           ? outcome.placements.map((placement) => placement.productId)
           : refs.map((ref) => ref.pick.productId),
       placements: outcome.placements ?? [],
+      embeddedCount: outcome.embeddedCount ?? null,
+      cutoutCount: outcome.cutoutCount ?? null,
+      briaBatchCount: outcome.briaBatchCount ?? null,
+      emptyRoomWidth: outcome.emptyRoomWidth ?? null,
+      emptyRoomHeight: outcome.emptyRoomHeight ?? null,
     });
   } catch (err) {
     if (err instanceof RenderServiceError) return fail(err.message, err.status);
