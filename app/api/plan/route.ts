@@ -29,7 +29,15 @@ type Product = {
 
 const PRODUCTS = catalogue as Product[];
 
+// Planning is deterministic for a style, budget and room while the
+// catalogue in this deployment is unchanged. Cache the finished plan
+// in the warm server process so repeat style switches and retries do
+// not redo catalogue scoring or wait on another identical calculation.
+const PLAN_CACHE = new Map<string, unknown>();
+const PLAN_CACHE_MAX = 128;
+
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
   let body: any;
   try {
     body = await req.json();
@@ -44,10 +52,16 @@ export async function POST(req: NextRequest) {
       : null;
 
   const roomName = typeof roomType === "string" && roomType.length <= 40 ? roomType : "Living room";
+  const cacheKey = `${styleName}|${budgetNum ?? ""}|${roomName}`;
+  const cached = PLAN_CACHE.get(cacheKey);
+  if (cached) {
+    console.info(`[plan] cache=hit totalMs=${Date.now() - startedAt}`);
+    return NextResponse.json(cached);
+  }
   const pieces = roomPieces(roomName);
   const picks = choosePlanPicks(PRODUCTS, styleName, budgetNum, roomName);
   const planTotal = Array.from(picks.values()).reduce((sum, p) => sum + p.price, 0);
-  return NextResponse.json({
+  const result = {
     total: Math.round(planTotal * 100) / 100,
     budget: budgetNum,
     withinBudget: budgetNum === null ? null : planTotal <= budgetNum,
@@ -58,5 +72,12 @@ export async function POST(req: NextRequest) {
         return { piece, productId: p.id, name: p.name, look: p.look, colour: p.colour, retailer: p.retailer, price: p.price, currency: p.currency, claim: p.claim, styleScore: p.styleScore, styleCompatible: p.styleCompatible };
       })
     ),
-  });
+  };
+  if (PLAN_CACHE.size >= PLAN_CACHE_MAX) {
+    const oldest = PLAN_CACHE.keys().next().value;
+    if (oldest) PLAN_CACHE.delete(oldest);
+  }
+  PLAN_CACHE.set(cacheKey, result);
+  console.info(`[plan] cache=miss picks=${result.picks.length} totalMs=${Date.now() - startedAt}`);
+  return NextResponse.json(result);
 }
