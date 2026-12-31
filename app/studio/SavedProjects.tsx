@@ -33,7 +33,7 @@ export type CurrentDesign = {
   roomType: string;
   budget: number;
   country: "CA" | "US";
-  pieces: { n: number; piece: string; productId: string; name: string; look?: string; colour?: string }[];
+  pieces: { n: number; piece: string; productId: string; name: string; look?: string; colour?: string; claim?: "exact" | "closest" }[];
   hotspots: SavedHotspot[];
 };
 
@@ -82,6 +82,7 @@ async function loadExactItems(current: CurrentDesign): Promise<SavedItem[]> {
         name: piece.name,
         look: piece.look,
         colour: piece.colour,
+        claim: piece.claim ?? "closest",
       };
       try {
         const res = await fetch("/api/match", {
@@ -92,6 +93,7 @@ async function loadExactItems(current: CurrentDesign): Promise<SavedItem[]> {
             style: current.style,
             country: current.country,
             pickId: piece.productId,
+            claim: piece.claim ?? "closest",
           }),
         });
         const data = await res.json().catch(() => null);

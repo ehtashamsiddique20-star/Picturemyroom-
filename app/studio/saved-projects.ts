@@ -20,6 +20,7 @@ export type SavedItem = {
   url?: string;
   look?: string;
   colour?: string;
+  claim?: "exact" | "closest";
 };
 
 export type SavedHotspot = {
@@ -82,6 +83,7 @@ function cleanItem(value: unknown): SavedItem | null {
   if (typeof value.url === "string" && /^https:\/\//.test(value.url)) item.url = value.url;
   if (typeof value.look === "string" && value.look) item.look = value.look;
   if (typeof value.colour === "string" && value.colour) item.colour = value.colour;
+  item.claim = value.claim === "exact" ? "exact" : "closest";
   return item;
 }
 
@@ -196,7 +198,7 @@ export function shoppingListText(meta: ShoppingListMeta, items: SavedItem[]): st
   let total = 0;
   let priced = 0;
   for (const item of [...items].sort((a, b) => a.n - b.n)) {
-    lines.push(`${item.n}. ${item.piece}: ${item.name}`);
+    lines.push(`${item.n}. ${item.piece}: ${item.name} (${item.claim === "exact" ? "exact product" : "closest real match, not exact"})`);
     if (item.retailer) lines.push(`   Sold by ${item.retailer}`);
     lines.push(`   ${moneyText(item.price, item.currency ?? currency)}`);
     if (item.url) lines.push(`   ${item.url}`);
@@ -224,13 +226,14 @@ function csvCell(value: string): string {
 export function shoppingListCsv(meta: ShoppingListMeta, items: SavedItem[]): string {
   const currency = meta.country === "CA" ? "CAD" : "USD";
   const rows: string[][] = [
-    ["Number", "Piece", "Product", "Store", "Price", "Currency", "Link"],
+    ["Number", "Piece", "Product", "Match", "Store", "Price", "Currency", "Link"],
   ];
   for (const item of [...items].sort((a, b) => a.n - b.n)) {
     rows.push([
       String(item.n),
       item.piece,
       item.name,
+      item.claim === "exact" ? "Exact product" : "Closest real match",
       item.retailer ?? "",
       item.price !== undefined ? item.price.toFixed(2) : "",
       item.price !== undefined ? (item.currency ?? currency) : "",
