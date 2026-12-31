@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
     picks: canonicalPicks(
       pieces.filter((piece) => picks.has(piece)).map((piece) => {
         const p = picks.get(piece)!;
-        return { piece, productId: p.id, name: p.name, look: p.look, colour: p.colour, retailer: p.retailer, price: p.price, currency: p.currency };
+        return { piece, productId: p.id, name: p.name, look: p.look, colour: p.colour, retailer: p.retailer, price: p.price, currency: p.currency, claim: p.claim, styleScore: p.styleScore, styleCompatible: p.styleCompatible };
       })
     ),
   });

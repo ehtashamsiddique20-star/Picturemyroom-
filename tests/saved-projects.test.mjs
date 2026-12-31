@@ -77,8 +77,8 @@ assert.ok(!text.includes("javascript:"));
 // CSV list: header, quoted cells, empty price stays empty.
 const csv = shoppingListCsv(meta, items);
 const rows = csv.trim().split("\r\n");
-assert.equal(rows[0], '"Number","Piece","Product","Store","Price","Currency","Link"');
-assert.ok(rows[1].startsWith('"1","Sofa","Real sofa","","","",""'));
+assert.equal(rows[0], '"Number","Piece","Product","Match","Store","Price","Currency","Link"');
+assert.ok(rows[1].startsWith('"1","Sofa","Real sofa","Closest real match","","","",""'));
 assert.ok(rows[2].includes('"Wool rug, ""natural"""'), "quotes are escaped");
 assert.ok(rows[2].includes('"199.99","CAD"'));
 

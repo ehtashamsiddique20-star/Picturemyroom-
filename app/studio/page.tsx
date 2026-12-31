@@ -102,6 +102,8 @@ type PlanPick = {
   name: string;
   look: string;
   colour?: string;
+  claim?: "exact" | "closest";
+  styleScore?: number;
 };
 
 const ROOM_TYPES = [
@@ -405,22 +407,23 @@ export default function Studio() {
     // product sheet must all point at the same product.
     const usePick =
       pickId ?? hotspot?.productId ?? forcedPicks[forPiece]?.id ?? planPicks[forPiece]?.productId;
+    const useClaim = planPicks[forPiece]?.claim ?? "closest";
     try {
       const res = await fetch("/api/match", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ piece: forPiece, style: effectiveStyle, country, colour, pickId: usePick }),
+        body: JSON.stringify({ piece: forPiece, style: effectiveStyle, country, colour, pickId: usePick, claim: useClaim }),
       });
       const data = await res.json();
       if (token !== matchToken.current) return;
       let products: MatchProduct[] = Array.isArray(data?.products) ? data.products : [];
       // Never claim exact for a stale or wrong first product. Move the
       // planned product first when present, otherwise relabel honestly.
-      if (usePick && products.length && !exactFirstIsHonest(products, usePick)) {
+      if (usePick && products.length && !exactFirstIsHonest(products, usePick, useClaim)) {
         const exact = products.find((product) => product.id === usePick);
         products = exact
           ? [
-              { ...exact, matchLabel: "The one in your design" },
+              { ...exact, matchLabel: useClaim === "closest" ? "Closest real match" : "The one in your design" },
               ...products
                 .filter((product) => product.id !== usePick)
                 .map((product) => ({ ...product, matchLabel: "Similar alternative" })),
@@ -468,6 +471,7 @@ export default function Studio() {
   async function runDesign(opts?: {
     styleOverride?: string;
     forced?: { piece: string; product: MatchProduct };
+    engine?: "nano-banana-pro";
   }) {
     if (!photo || busy) return;
     const forced = opts?.forced;
@@ -498,7 +502,7 @@ export default function Studio() {
       const prompt =
         `Edit this exact photo of this exact ${roomType.toLowerCase()}. Keep the same room, the same walls, ` +
         `windows, doors, ceiling, floor outline, camera angle, perspective and light direction. ` +
-        `Replace the movable furniture and decor with ${effectiveStyle} pieces, and change only the wall colour and finish, ` +
+        `Replace the movable furniture and decor with the planned pieces. Use ${effectiveStyle} only for walls, floor finish, lighting mood, plants, cushions and non shoppable styling. Never change an exact planned product shape, colour, material or pattern for style. Change only the wall colour and finish, ` +
         `the floor finish and the curtains on the existing windows. Do not move or resize any window or door, ` +
         `do not change the room shape and do not show a different room. ` +
         `Total furnishing cost around $${budget} ${currency}. ` +
@@ -508,19 +512,31 @@ export default function Studio() {
         (remove.trim() ? `Remove these items completely, they must not appear: ${remove.trim()}. ` : "") +
         (colours.trim() ? `Colour preferences: ${colours.trim()}. ` : "") +
         (smallRoom ? `This is a small room / rental: choose space-saving, multi-use pieces, and make no permanent changes. ` : "") +
-        `Finish the room completely in the ${effectiveStyle} look with artwork, lighting, cushions, textiles and a plant, ` +
+        `Finish the room surfaces and non shoppable styling in the ${effectiveStyle} look with lighting, cushions, textiles and a plant, without changing any exact planned product, ` +
         `in the same natural light as the photo. Photorealistic, same viewpoint as the uploaded photo.`;
       let picks: PlanPick[] = [];
-      try {
-        const planRes = await fetch("/api/plan", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ style: effectiveStyle, country, budget, roomType }),
-        });
-        const planData = await planRes.json();
-        if (Array.isArray(planData?.picks)) picks = planData.picks;
-      } catch {
-        picks = [];
+      // Owner Exact Pro test reuses the current design picks when the
+      // photo and settings are unchanged, so Seedream and Nano are
+      // compared on the same products. Otherwise it plans normally
+      // from the same photo and settings shown on screen.
+      const reuseCurrentPicks =
+        opts?.engine === "nano-banana-pro" &&
+        resultFingerprint === snapshotFingerprint &&
+        Object.keys(planPicks).length > 0;
+      if (reuseCurrentPicks) {
+        picks = canonicalPicks(Object.values(planPicks));
+      } else {
+        try {
+          const planRes = await fetch("/api/plan", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ style: effectiveStyle, country, budget, roomType }),
+          });
+          const planData = await planRes.json();
+          if (Array.isArray(planData?.picks)) picks = planData.picks;
+        } catch {
+          picks = [];
+        }
       }
       // Forced replacements only carry inside the exact settings
       // they were chosen under. A style switch starts clean, so an
@@ -537,14 +553,14 @@ export default function Studio() {
       const byPiece = new Map<string, PlanPick>();
       for (const p of picks) byPiece.set(p.piece, p);
       for (const [pc, prod] of Object.entries(mergedForced)) {
-        byPiece.set(pc, { piece: pc, productId: prod.id, name: prod.name, look: prod.look, colour: prod.colour });
+        byPiece.set(pc, { piece: pc, productId: prod.id, name: prod.name, look: prod.look, colour: prod.colour, claim: "closest" });
       }
       picks = canonicalPicks(Array.from(byPiece.values()));
 
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(await authHeaders()) },
-        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle, roomType, budget, currency, photoWidth: photoDims.w, photoHeight: photoDims.h, detect: false }),
+        body: JSON.stringify({ prompt, imageUrl: photo, picks, deviceId: deviceId(), style: effectiveStyle, roomType, budget, currency, photoWidth: photoDims.w, photoHeight: photoDims.h, detect: false, ...(opts?.engine && usage?.owner ? { engine: opts.engine } : {}) }),
       });
       // Read as text first: some failures (e.g. photo too large) come back as
       // plain text, and parsing them as JSON is what produced the old
@@ -616,7 +632,7 @@ export default function Studio() {
     optionChanged(true);
     const picks: Record<string, PlanPick> = {};
     for (const item of project.items) {
-      picks[item.piece] = { piece: item.piece, productId: item.productId, name: item.name, look: item.look ?? "", colour: item.colour };
+      picks[item.piece] = { piece: item.piece, productId: item.productId, name: item.name, look: item.look ?? "", colour: item.colour, claim: item.claim ?? "closest" };
     }
     setPhoto(project.photo);
     setResult(project.result);
@@ -809,6 +825,17 @@ export default function Studio() {
         <button className="cta generate-button" disabled={!photo || busy} onClick={generate} aria-describedby="generate-help-text">
           {busy ? "Designing…" : photo ? "Create my design free" : "Add a photo first"}
         </button>
+        {usage?.owner ? (
+          <button
+            className="cta"
+            type="button"
+            disabled={!photo || busy}
+            onClick={() => runDesign({ engine: "nano-banana-pro" })}
+            style={{ marginTop: 12 }}
+          >
+            Exact Pro test · about US$0.15
+          </button>
+        ) : null}
         <span id="generate-help-text" className="sr-only">{photo ? "Creates your design from your photo, style and budget." : "Add a photo first to start."}</span>
         {busy && <span className="timer"> {secs}s. Good designs take a few seconds.</span>}
       </div>
@@ -839,6 +866,7 @@ export default function Studio() {
                   name: planPicks[pc].name,
                   look: planPicks[pc].look,
                   colour: planPicks[pc].colour,
+                  claim: planPicks[pc].claim ?? "closest",
                 })),
                 hotspots,
               }
@@ -951,7 +979,7 @@ export default function Studio() {
                 {marking
                   ? " Marking the numbers on your picture now."
                   : locatedCount === shoppingPieces.length
-                    ? " Every number is on the picture and in the list below. Tap a number to shop that exact piece."
+                    ? " Every number is on the picture and in the list below. Tap a number to shop that piece. Exact and closest matches are labelled honestly."
                     : locatedCount === 0
                       ? " Numbers could not be marked on the picture yet. Your design and shopping list are ready below."
                       : ` ${locatedCount} of ${shoppingPieces.length} numbers are marked on the picture. Every piece keeps its number in the list below.`}
@@ -978,7 +1006,7 @@ export default function Studio() {
               <p style={{ color: "#7a6353", fontWeight: 700, marginTop: 0 }}>
                 {matches[0]?.matchLabel === "The one in your design"
                   ? "The first product is the exact one your design was built around. Anything after it is a similar alternative, not the same product."
-                  : "The exact planned product is not available to buy right now, so these are honest closest matches, labelled clearly."}
+                  : "This number opens the closest real catalogue match. It is not claimed as the exact pictured product. Similar alternatives follow it."}
               </p>
               {matchLoading && (
                 <p style={{ color: "#7a6353", fontWeight: 600 }}>
@@ -1069,7 +1097,7 @@ export default function Studio() {
           <section className="panel" id="shop" style={{ marginTop: 26 }}>
             <h2 style={{ marginTop: 0 }}>Shop {shoppingPieces.length} pieces, numbers 1 to {shoppingPieces.length}</h2>
             <p style={{ color: "#7a6353", fontWeight: 600 }}>
-              Tap a number on the picture, or tap the same number in this list. Both open the same exact product first.
+              Tap a number on the picture, or tap the same number in this list. Both open the same planned product first. Exact pieces and closest real matches are labelled honestly.
               {locatedCount < shoppingPieces.length
                 ? ` ${locatedCount} of ${shoppingPieces.length} numbers could be marked on the picture with confidence. The rest keep their number here. Tap the number to shop that piece. We never put a number on the wrong item.`
                 : " Every number below matches the same number on the picture."}
@@ -1091,7 +1119,7 @@ export default function Studio() {
                       <span className="shopping-number">{n}</span>
                       <span className="shopping-piece">
                         <strong>{pc}</strong>
-                        <small>{h ? "Marked on the picture. Tap to shop." : "Not marked on the picture. Tap to shop."}</small>
+                        <small>{planPicks[pc]?.claim === "exact" ? "Exact product. " : "Closest real match, not exact. "}{h ? "Marked on the picture. Tap to shop." : "Not marked on the picture. Tap to shop."}</small>
                       </span>
                     </button>
                   </li>
@@ -1109,7 +1137,7 @@ export default function Studio() {
             </div>
 
             <p style={{ color: "#7a6353", fontWeight: 600, marginTop: 20 }}>
-              The first product is labelled The one in your design. Similar alternatives are labelled clearly and are never presented as the exact product.
+              Exact products are labelled The one in your design. Closest real matches are labelled Closest real match and are never presented as exact. Similar alternatives are labelled clearly and follow.
             </p>
           </section>
         </>

@@ -246,8 +246,7 @@ export function stylePrompt(style: string): string {
     `Colour palette: ${d.palette}. Materials: ${d.materials}. Furniture shapes: ${d.shapes}. ` +
     `Textiles: ${d.textiles}. Lighting: ${d.lighting}. Decor: ${d.decor}. ` +
     `Do not use ${d.avoid}. ` +
-    `Change the sofa colour and shape, the rug, the cushions, the wall decor, the lighting and the plants ` +
-    `so they all belong to ${d.name}, even when the photo shows something different. ` +
+    `Style governs only surfaces and loose styling. Exact products outrank style. ` +
     `Only the architecture of the room stays the same.`
   );
 }
@@ -279,7 +278,8 @@ export function surfacePrompt(style: string): string {
     `Transform the surfaces, not only the furniture. Walls: ${surface.walls}. ` +
     `Floor: ${surface.floor}. Window treatment: ${surface.curtains}. ` +
     `Ceiling where visible: ${surface.ceiling}. ` +
-    `The walls, windows, doors and camera angle stay in the same place. Only their colour, finish and dressing change.`
+    `The walls, windows, doors and camera angle stay in the same place. Only their colour, finish and dressing change. ` +
+    `Surface styling must never recolour, reshape or replace a referenced or named exact product, including an exact rug or curtains.`
   );
 }
 
@@ -384,6 +384,65 @@ export function scoreProductForStyle(product: StyleScorableProduct, style: strin
   return score;
 }
 
+export type ProductClaim = "exact" | "closest";
+
+export type StyleCompatibility = {
+  score: number;
+  compatible: boolean;
+  claim: ProductClaim;
+  reasons: string[];
+};
+
+const STYLE_CONFLICT_WORDS: Record<string, string[]> = {
+  Coastal: ["modern accent", "grey modern", "gray modern", "stainless steel", "black glass", "burgundy", "formal ornate"],
+  Boho: ["stainless steel", "black glass", "chrome"],
+  Farmhouse: ["stainless steel", "black glass", "chrome", "lacquer"],
+  Industrial: ["boucle", "pastel", "floral", "gold glamour"],
+  "South Asian": ["plain grey", "plain gray", "stainless steel", "black glass"],
+  Scandinavian: ["burgundy", "ornate", "black glass"],
+  "Warm Minimalist": ["stainless steel", "black glass", "burgundy"],
+  Modern: ["rattan", "rustic", "floral", "shabby"],
+  "Mid Century Modern": ["rustic", "ornate", "corporate"],
+};
+
+// Exact is a claim about identity, not a reward for being the cheapest
+// product in a category. A product may only be planned and labelled exact
+// when it has positive evidence for the chosen style and no direct style
+// conflict. Otherwise it can still be shown, but only as an honest closest
+// real match. Tash Coastal test, 2026-12-31: a grey modern armchair and a
+// round slatted table were labelled exact while the picture showed wicker
+// striped seating and a rectangular wood table.
+export function assessStyleCompatibility(
+  product: StyleScorableProduct,
+  style: string
+): StyleCompatibility {
+  const d = styleDefinition(style);
+  const score = scoreProductForStyle(product, style);
+  if (!d) {
+    const compatible = product.styles.includes(style);
+    return { score, compatible, claim: compatible ? "exact" : "closest", reasons: compatible ? ["exact style tag"] : ["no exact style tag"] };
+  }
+  const colour = (product.colour || "").toLowerCase().trim();
+  const text = `${product.look} ${product.name}`.toLowerCase();
+  const reasons: string[] = [];
+  const exactTag = product.styles.includes(style);
+  const relatedWeight = Math.max(0, ...product.styles.map((tag) => d.tagWeights[tag] || 0));
+  const paletteColour = d.colours.includes(colour);
+  const keyword = d.keywords.some((word) => text.includes(word));
+  const avoidColour = d.avoidColours.includes(colour);
+  const conflict = (STYLE_CONFLICT_WORDS[style] || []).find((word) => text.includes(word));
+  if (exactTag) reasons.push("exact style tag");
+  if (relatedWeight >= 20) reasons.push("related style tag");
+  if (paletteColour) reasons.push("palette colour");
+  if (keyword) reasons.push("style material or form word");
+  if (avoidColour) reasons.push("colour fights the style");
+  if (conflict) reasons.push(`style conflict: ${conflict}`);
+  const evidence = exactTag || relatedWeight >= 35 || (relatedWeight >= 20 && (paletteColour || keyword)) || (paletteColour && keyword);
+  const compatible = evidence && score >= 45 && !avoidColour && !conflict;
+  if (!compatible && !reasons.length) reasons.push("not enough style evidence");
+  return { score, compatible, claim: compatible ? "exact" : "closest", reasons };
+}
+
 export const PLAN_PIECES = [
   "Sofa",
   "Armchair",
@@ -406,12 +465,18 @@ export const PLAN_PIECES = [
 // curtain or lamp that truly belongs to that style. Prices are rounded
 // up to whole dollars in the search so the real total always stays
 // inside the ceiling.
+export type PlannedProduct<T extends StyleScorableProduct> = T & {
+  claim: ProductClaim;
+  styleScore: number;
+  styleCompatible: boolean;
+};
+
 export function choosePlanPicks<T extends StyleScorableProduct>(
   products: T[],
   style: string,
   budget: number | null,
   roomType: string = "Living room"
-): Map<string, T> {
+): Map<string, PlannedProduct<T>> {
   const pieces = roomPieces(roomType);
   const byPiece = new Map<string, T[]>();
   for (const piece of pieces) {
@@ -429,7 +494,16 @@ export function choosePlanPicks<T extends StyleScorableProduct>(
         a.id.localeCompare(b.id)
     );
 
-  const picks = new Map<string, T>();
+  const annotate = (product: T): PlannedProduct<T> => {
+    const assessment = assessStyleCompatibility(product, style);
+    return {
+      ...product,
+      claim: assessment.claim,
+      styleScore: assessment.score,
+      styleCompatible: assessment.compatible,
+    };
+  };
+  const picks = new Map<string, PlannedProduct<T>>();
   if (budget === null || budget > 20000) {
     let spent = 0;
     for (const piece of pieces) {
@@ -437,7 +511,7 @@ export function choosePlanPicks<T extends StyleScorableProduct>(
         (p) => budget === null || spent + p.price <= budget
       );
       if (pool.length) {
-        picks.set(piece, pool[0]);
+        picks.set(piece, annotate(pool[0]));
         spent += pool[0].price;
       }
     }
@@ -457,12 +531,12 @@ export function choosePlanPicks<T extends StyleScorableProduct>(
   });
 
   const cap = Math.floor(budget);
-  type State = { value: number; picks: Map<string, T> };
+  type State = { value: number; picks: Map<string, PlannedProduct<T>> };
   let states = new Map<number, State>([[0, { value: 0, picks: new Map() }]]);
   const PIECE_PRIORITY: Record<string, number> = {
     Sofa: 200,
     Armchair: 130,
-    "Coffee table": 110,
+    "Coffee table": 320,
     "Side table": 90,
     Rug: 115,
     "Floor lamp": 90,
@@ -482,9 +556,17 @@ export function choosePlanPicks<T extends StyleScorableProduct>(
         const nextCost = cost + Math.ceil(product.price);
         if (nextCost > cap) continue;
         const nextPicks = new Map(state.picks);
-        nextPicks.set(piece, product);
+        const planned = annotate(product);
+        nextPicks.set(piece, planned);
         offer(nextCost, {
-          value: state.value + priorityBonus + 2 * scoreProductForStyle(product, style),
+          // Exact compatible identity is worth far more than merely
+          // covering a category with a closest product. This stops a
+          // cheap incompatible chair beating a compatible exact chair
+          // only because it leaves room for more low value pieces.
+          value:
+            state.value +
+            (planned.claim === "exact" ? priorityBonus + 500 : Math.round(priorityBonus * 0.8)) +
+            2 * planned.styleScore,
           picks: nextPicks,
         });
       }

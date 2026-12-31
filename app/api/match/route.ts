@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import catalogue from "../../../data/products.json";
 import { rankMatches, type CatalogueProduct } from "../../shop-logic";
+import { assessStyleCompatibility } from "../../style-definitions";
 
 // Product matching for the Studio buy panel. The catalogue holds real
 // products from real store listings. This route never invents a product, a
@@ -17,15 +18,24 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "That request could not be read. Please try again." }, { status: 400 });
   }
-  const { piece, style, colour, pickId } = body ?? {};
+  const { piece, style, colour, pickId, claim } = body ?? {};
   if ((!piece || typeof piece !== "string") && (!pickId || typeof pickId !== "string"))
     return NextResponse.json({ piece: "", products: [] });
 
+  const styleName = typeof style === "string" && style.length <= 60 ? style : undefined;
+  const picked = typeof pickId === "string" ? PRODUCTS.find((p) => p.id === pickId) : undefined;
+  // Server decides the claim. A style incompatible planned product can
+  // never be relabelled exact by a client.
+  const serverClaim =
+    claim === "closest" || (picked && styleName && !assessStyleCompatibility(picked, styleName).compatible)
+      ? "closest"
+      : "exact";
   const result = rankMatches(PRODUCTS, {
     piece: typeof piece === "string" && piece.length <= 40 ? piece : undefined,
-    style: typeof style === "string" && style.length <= 60 ? style : undefined,
+    style: styleName,
     colour: typeof colour === "string" && colour.length <= 60 ? colour : null,
     pickId: typeof pickId === "string" && pickId.length <= 80 ? pickId : undefined,
+    claim: serverClaim,
   });
 
   return NextResponse.json({

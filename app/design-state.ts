@@ -21,6 +21,8 @@ export type DesignPick = {
   name: string;
   look: string;
   colour?: string;
+  claim?: "exact" | "closest";
+  styleScore?: number;
   n?: number;
 };
 
@@ -81,7 +83,13 @@ export function reconcileHotspots(
     if (!pick || seen.has(spot.piece)) continue;
     if (spot.productId && spot.productId !== pick.productId) continue;
     seen.add(spot.piece);
-    kept.push({ ...spot, n: pick.n, productId: pick.productId });
+    kept.push({
+      ...spot,
+      n: pick.n,
+      productId: pick.productId,
+      x: Math.min(92, Math.max(8, spot.x)),
+      y: Math.min(92, Math.max(8, spot.y)),
+    });
   }
   return kept.sort((a, b) => a.n - b.n);
 }
@@ -131,13 +139,15 @@ export function forcedContextKey(settings: DesignSettings): string {
 
 export function exactFirstIsHonest(
   matches: { id: string; matchLabel: string }[],
-  pickId?: string
+  pickId?: string,
+  claim: "exact" | "closest" = "exact"
 ): boolean {
   if (!matches.length) return true;
   if (!pickId) return matches[0].matchLabel !== "The one in your design";
+  const firstLabel = claim === "closest" ? "Closest real match" : "The one in your design";
   return (
     matches[0].id === pickId &&
-    matches[0].matchLabel === "The one in your design" &&
+    matches[0].matchLabel === firstLabel &&
     matches.slice(1).every((match) => match.matchLabel === "Similar alternative")
   );
 }

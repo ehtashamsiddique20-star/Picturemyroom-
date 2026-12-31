@@ -2,18 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   PIECE_ORDER,
   aspectRatioFor,
+  exactProductLockPrompt,
   renderGuidance,
   type PlanPickInput,
 } from "../../shop-logic";
 import { detectHotspots } from "../../detect";
 import {
+  MAX_NANO_BANANA_REFERENCES,
   RenderServiceError,
   referencePrompt,
+  resolveRenderEngine,
   selectProductReferences,
   submitRender,
 } from "../../render-multi";
 import { finishDesign, reserveDesign } from "../../guardrails";
-import { roomPreservationPrompt, styleDefinition, stylePrompt, transformationPrompt } from "../../style-definitions";
+import { assessStyleCompatibility, roomPreservationPrompt, styleDefinition, stylePrompt, surfacePrompt, transformationPrompt } from "../../style-definitions";
 import catalogue from "../../../data/products.json";
 import { canonicalPicks } from "../../design-state";
 
@@ -40,7 +43,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "That request could not be read. Please try again." }, { status: 400 });
   }
-  const { prompt, imageUrl, picks, deviceId, style, roomType, budget, currency, photoWidth, photoHeight, detect } = body ?? {};
+  const { prompt, imageUrl, picks, deviceId, style, roomType, budget, currency, photoWidth, photoHeight, detect, engine } = body ?? {};
   const key = process.env.FAL_KEY;
   if (!key) return NextResponse.json({ error: "The design service is not configured yet." }, { status: 500 });
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000)
@@ -65,6 +68,7 @@ export async function POST(req: NextRequest) {
   // record. That way a numbered dot can only ever open a real planned
   // product that can still be bought, never an invented or dead one,
   // and each piece appears once.
+  const styleName = typeof style === "string" && styleDefinition(style) ? style : "";
   const catalogueById = new Map(
     (catalogue as any[])
       .filter((p) => p.available !== false)
@@ -80,25 +84,30 @@ export async function POST(req: NextRequest) {
           if (!product || product.piece !== p.piece) return null;
           if (seenPieces.has(p.piece)) return null;
           seenPieces.add(p.piece);
+          const assessment = styleName
+            ? assessStyleCompatibility(product, styleName)
+            : { claim: "closest" as const, score: 0 };
           return {
             piece: product.piece,
             productId: String(product.id),
             name: product.name,
             look: product.look,
             colour: product.colour,
+            // Server recomputes compatibility. Client claim is ignored.
+            claim: assessment.claim,
+            styleScore: assessment.score,
           };
         })
         .filter((p): p is PlanPickInput => p !== null)
         .slice(0, PIECE_ORDER.length)
     : [];
-  let fullPrompt = `${roomPreservationPrompt()} ${prompt}`;
+  let fullPrompt = `${exactProductLockPrompt(validPicks)} ${roomPreservationPrompt()} ${prompt}`;
   // Strong style identity, added on the server so every client gets it.
   // Naming the style alone produced near identical rooms across styles.
   // The identity block spells out palette, materials, shapes, textiles,
   // lighting and decor, and bans the traits of other styles. Surfaces,
   // room type and budget tier are added too, so walls, floor and
   // curtains change and a bedroom never becomes a living room set.
-  const styleName = typeof style === "string" && styleDefinition(style) ? style : "";
   const roomName = typeof roomType === "string" && roomType.length <= 40 ? roomType : "Living room";
   const budgetNum =
     typeof budget === "number" && Number.isFinite(budget) && budget > 0 && budget <= 100000
@@ -111,13 +120,13 @@ export async function POST(req: NextRequest) {
   if (validPicks.length) {
     const lines = validPicks.map((p) => renderGuidance(p));
     fullPrompt =
-      `${fullPrompt} Furnish with exactly these shoppable pieces and no others of their kind. ` +
-      `Do not add a second sofa, armchair, table, lamp, rug, artwork or curtains beyond the ones named here. ` +
-      `Each named piece must copy the exact real product described, with no similar substitute. ` +
+      `${fullPrompt} Furnish with exactly these numbered pieces and no others of their kind. ` +
+      `Do not add a second sofa, armchair, table, lamp, rug, artwork or curtains beyond the ones named here. No duplicate seating and no matching extra armchairs. ` +
+      `Exact pieces must copy the exact real product described, with no similar substitute. Closest pieces are generic style pieces and are not exact pictured products. ` +
       lines.join(" ");
   }
 
-  fullPrompt = `${fullPrompt} ${roomPreservationPrompt()}`;
+  fullPrompt = `${fullPrompt} ${exactProductLockPrompt(validPicks)} ${roomPreservationPrompt()}`;
 
   // Budget guardrail. Reserve before any paid fal.ai call. This enforces
   // the 30 a day global cap and the exact plan allowance, and fails closed
@@ -143,33 +152,64 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `${error}${suffix}`, usage: reservation.usage }, { status });
   };
 
+  // Exact Pro test gate. Owner comes only from the server reservation
+  // after verified account checks. A non owner asking for Nano is
+  // ignored and stays on Seedream, so no visitor can spend the test
+  // budget or bypass normal guardrails.
+  const renderEngine = resolveRenderEngine(engine, reservation.usage.owner === true);
+  const useNano = renderEngine === "nano-banana-pro";
+
   const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
   const deadline = Date.now() + 110000;
   // Product reference photos for the hero pieces, from available
   // catalogue products only. validPicks already passed the catalogue
   // and availability check above, so a dead or invented product can
   // never become a reference image.
-  const refs = selectProductReferences(validPicks);
+  const refs = selectProductReferences(validPicks, {
+    includeClosest: useNano,
+    maxReferences: useNano ? MAX_NANO_BANANA_REFERENCES : undefined,
+  });
   // Seedream receives every planned piece reference. Flux multi
   // fallback receives the five hero references, so its prompt maps
   // only the images actually sent. Seedream prompt stays focused:
   // exact product mapping first, then the visitor request, style
   // identity and surfaces, without repeating guidance three times.
-  const seedreamPrompt = refs.length
-    ? `${referencePrompt(refs)} ${prompt} ` +
+  const seedreamRefs = refs.filter((ref) => ref.pick.claim !== "closest");
+  const seedreamPrompt = seedreamRefs.length
+    ? `${exactProductLockPrompt(validPicks)} ${referencePrompt(seedreamRefs)} Visitor request, subject to exact product lock: ${prompt} ` +
       (styleName
         ? `${stylePrompt(styleName)} ${transformationPrompt(styleName, roomName, budgetNum, currencyName)} `
         : "") +
-      `Furnish with exactly these shoppable pieces and no others of their kind. ` +
-      `Final lock: same room, camera, walls, windows and doors as Image 1. Only furniture, decor, wall finish, floor finish and curtains may change.`
+      validPicks.map((pick) => renderGuidance(pick)).join(" ") +
+      ` Furnish with exactly these numbered pieces and no others of their kind. No duplicate seating and no matching extra armchairs. ` +
+      `${exactProductLockPrompt(validPicks)} Final lock: same room, camera, walls, windows and doors as Image 1. Only furniture, decor, wall finish, floor finish and curtains may change. Exact product identity wins over style.`
     : fullPrompt;
-  const multiPrompt = refs.length
-    ? `${roomPreservationPrompt()} ${referencePrompt(refs.slice(0, 5))} ${fullPrompt}`
+  // Owner Nano test prompt. Exact identity first and last. Style is
+  // surfaces and loose styling only, never furniture shape, colour or
+  // material. Every valid planned product reference is mapped by
+  // referencePrompt, exactly once, with no duplicate seating.
+  const nanoExactLock =
+    `Exact product lock: place exactly one of each referenced piece and no duplicate or matching extra copy. ` +
+    `Copy each referenced product exactly as photographed, including shape, colour, material, pattern, proportions, legs, arms, edges and details. ` +
+    `Never substitute a style inspired version. `;
+  const nanoBananaPrompt = refs.length
+    ? `${nanoExactLock}${referencePrompt(refs)} Visitor request, subject to exact product lock: ${prompt} ` +
+      (styleName
+        ? `Use ${styleName} for surfaces and loose styling only. ${surfacePrompt(styleName)} `
+        : "") +
+      `Furnish with exactly these numbered pieces and no others of their kind. No duplicate seating and no matching extra armchairs. ` +
+      `${nanoExactLock}Final lock: same room, camera, walls, windows and doors as Image 1. ` +
+      `Only furniture, decor, wall finish, floor finish and curtains may change. Exact product identity wins over style.`
+    : fullPrompt;
+  const multiPrompt = seedreamRefs.length
+    ? `${roomPreservationPrompt()} ${referencePrompt(seedreamRefs.slice(0, 5))} ${fullPrompt}`
     : fullPrompt;
   try {
     const outcome = await submitRender({
       fetchFn: fetch,
       headers,
+      engine: renderEngine,
+      nanoBananaPrompt,
       seedreamPrompt,
       multiPrompt,
       singlePrompt: fullPrompt,
@@ -202,6 +242,18 @@ export async function POST(req: NextRequest) {
           name: pick.name || "",
           look: pick.look || "",
           colour: pick.colour,
+          // Flux multi and single fallback have already failed exact
+          // identity in live tests. They may return a useful design,
+          // but they cannot keep an exact claim. Seedream and owner
+          // Nano exact claims also require that piece reference was
+          // actually sent and the product passed style compatibility.
+          claim:
+            pick.claim === "exact" &&
+            (outcome.mode === "seedream" || outcome.mode === "nano-banana-pro") &&
+            refs.some((ref) => ref.pick.productId === pick.productId)
+              ? "exact"
+              : "closest",
+          styleScore: pick.styleScore,
         }))
       ),
       referenceProductIds: refs.map((ref) => ref.pick.productId),
