@@ -11,7 +11,7 @@ export default function Terms() {
     <h2>Your photo</h2>
     <p>Only upload photos you have the right to use. Do not upload photos of other people without their permission. Your photo is sent to our design service to make your redesign.</p>
     <h2>Plans and designs</h2>
-    <p>Free trial includes 5 designs. A free account includes 2 designs a week. Gold includes 100 designs a month. Premium includes 300 designs a month. Allowances reset as shown in the app and unused designs do not roll over.</p>
+    <p>Free trial includes 2 designs. A free account includes 1 design a week. Gold includes 100 designs a month. Premium includes 200 designs a month. Allowances reset monthly for Gold and Premium, including yearly billing, and unused designs do not roll over. Gold is CA$25 a month or CA$249 a year. Premium is CA$45 a month or CA$449 a year. Saving and downloads are included with Gold and Premium and are open to every signed in account right now while paid plan activation is being finished. Saved projects stay on the device you saved them on and do not sync to other devices yet.</p>
     <h2>Shopping links</h2>
     <p>Prices and stock are set by retailers and can change. The store page always has the final price. Some links may earn us a commission at no extra cost to you.</p>
     <h2>Fair use</h2>

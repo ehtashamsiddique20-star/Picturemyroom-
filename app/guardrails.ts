@@ -133,7 +133,7 @@ async function resolveIdentity(
 }
 
 function resetsText(plan: GuardrailPlan): string {
-  if (plan === "trial") return "Trial designs do not reset. Create a free account for 2 designs a week.";
+  if (plan === "trial") return "Trial designs do not reset. Create a free account for 1 design a week.";
   if (plan === "free") return "Your free designs reset each week.";
   return "Your paid designs reset each month, including yearly billing.";
 }
@@ -143,10 +143,10 @@ function friendlyBlock(plan: GuardrailPlan, reason: string): string {
     return "Today's design limit for the whole site has been reached, so no new design was started and nothing was charged to the design service. Please try again tomorrow.";
   }
   if (plan === "trial") {
-    return "You have used your 5 free trial designs. Create a free account for 2 designs a week, or choose Gold for 100 designs a month.";
+    return "You have used your 2 free trial designs. Create a free account for 1 design a week, or choose Gold for 100 designs a month.";
   }
   if (plan === "free") {
-    return "You have used your 2 free designs this week. They reset next week, or you can choose Gold for 100 designs a month.";
+    return "You have used your free design this week. They reset next week, or you can choose Gold for 100 designs a month.";
   }
   return `You have used your ${PLAN_LIMITS[plan]} designs this month. They reset next month.`;
 }

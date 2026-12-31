@@ -7,7 +7,7 @@ import { GUIDES } from "./guides-data";
 
 export const metadata = pageMetadata({
   title: "AI Interior Design From Your Room Photo",
-  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in about a minute, and shop real furniture inside your budget. First 5 designs free.",
+  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in about a minute, and shop real furniture inside your budget. First 2 designs free.",
   path: "/",
   keywords: ["AI interior design", "AI room redesign", "room redesign from photo", "AI interior designer Canada", "shoppable furniture", "budget room makeover"],
 });
@@ -21,11 +21,11 @@ const EXAMPLE_IMG =
 const FAQS = [
   {
     q: "How many designs do I get for free?",
-    a: "Your first 5 designs are free and you do not need an account. After that, a free account gives you 2 designs every week. Gold gives you 100 designs a month and Premium gives you 300 designs a month.",
+    a: "Your first 2 designs are free and you do not need an account. After that, a free account gives you 1 design every week. Gold gives you 100 designs a month and Premium gives you 200 designs a month.",
   },
   {
     q: "Will the furniture in my design be real?",
-    a: "Yes. Designs are built around real products from real retailers. Tap a numbered item and the exact product your design was built around comes first, with similar alternatives clearly labelled after it. Every price and Buy link in your own design is real.",
+    a: "Yes. Designs are built around real products from real retailers. Tap a numbered item and the exact planned product comes first when it is style compatible. Otherwise the closest real match is labelled clearly, with similar alternatives after it. Every price and Buy link in your own design is real.",
   },
   {
     q: "Can I keep furniture I already own?",
@@ -51,7 +51,7 @@ const howToJsonLd = {
     { "@type": "HowToStep", position: 1, name: "Take a photo of your room", text: "Take a photo of your room or upload one you already have." },
     { "@type": "HowToStep", position: 2, name: "Pick a style and set your budget", text: "Choose an interior design style and set one total budget for the whole room." },
     { "@type": "HowToStep", position: 3, name: "See your new room", text: "See your redesigned room with a before and after view. Your walls, windows and layout stay the same." },
-    { "@type": "HowToStep", position: 4, name: "Tap any item to shop it", text: "Tap a numbered item to see the exact product in your design first, its price and the store that sells it." },
+    { "@type": "HowToStep", position: 4, name: "Tap any item to shop it", text: "Tap a numbered item to see the exact planned product first when style compatible, or a labelled closest real match, with its price and store." },
   ],
 };
 
@@ -72,7 +72,7 @@ export default function Home() {
             <a className="btn-secondary" href="#how">See how it works</a>
           </div>
           <div className="trust-row">
-            <span>5 free designs, no account</span>
+            <span>2 free designs, no account</span>
             <span>No card required</span>
             <span>No watermark</span>
             <span>Canada and US</span>
@@ -95,7 +95,7 @@ export default function Home() {
           </div>
           <div className="mini-card">
             <strong>Exact item first</strong>
-            <p>Tap a number on your design. The exact product in your design comes first, then labelled alternatives.</p>
+            <p>Tap a number on your design. The exact planned product comes first when style compatible. Closest real matches and alternatives are labelled honestly.</p>
           </div>
         </div>
       </section>
@@ -117,8 +117,8 @@ export default function Home() {
           <p>One photo, one style, one clear next step. No design experience needed and no long waits.</p>
         </div>
         <div className="grid">
-          <div className="card"><div className="icon">5</div><h3>Free to start</h3><p>5 free trial designs with no account, then 2 designs a week with a free account. No card and no watermark.</p></div>
-          <div className="card"><div className="icon">✓</div><h3>Honest product matching</h3><p>The exact product your design was built around comes first. Similar alternatives after it are clearly labelled as alternatives.</p></div>
+          <div className="card"><div className="icon">2</div><h3>Free to start</h3><p>2 free trial designs with no account, then 1 design a week with a free account. No card and no watermark.</p></div>
+          <div className="card"><div className="icon">✓</div><h3>Honest product matching</h3><p>The exact planned product comes first when style compatible. Closest real matches are never presented as exact, and alternatives are clearly labelled.</p></div>
           <div className="card"><div className="icon">$</div><h3>Your budget is the ceiling</h3><p>Pick a budget and the room plan stays inside it. There are always options that fit.</p></div>
           <div className="card"><div className="icon">♥</div><h3>Keep what you love</h3><p>Redesign around the furniture you already own, inside your real room.</p></div>
           <div className="card"><div className="icon">⚡</div><h3>Fast by design</h3><p>Your beautiful design usually arrives in 30 to 90 seconds. We show each step while you wait.</p></div>
@@ -231,7 +231,7 @@ export default function Home() {
         </div>
       </section>
 
-      <p className="strip">Made for real homes in Canada and the US. Your first 5 designs are free, with no account and no card.</p>
+      <p className="strip">Made for real homes in Canada and the US. Your first 2 designs are free, with no account and no card.</p>
     </main>
   );
 }

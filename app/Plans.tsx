@@ -45,7 +45,7 @@ export default function Plans() {
           <span className="kicker">Plans</span>
           <h2>Simple plans, honest prices</h2>
         </div>
-        <p>Start with 5 free designs and no account. Upgrade only when you need more rooms and saved projects.</p>
+        <p>Start with 2 free designs and no account. Upgrade only when you need more rooms and saved projects.</p>
       </div>
       <div style={{ textAlign: "center", margin: "4px 0 26px" }}>
         <div className="billing-toggle" role="group" aria-label="Billing period">
@@ -63,8 +63,8 @@ export default function Plans() {
           <div><span className="plan-price">$0</span> <span className="plan-per">forever</span></div>
           <p className="plan-note">For trying your first rooms</p>
           <ul>
-            <li>✓ 5 free trial designs, no account</li>
-            <li>✓ Then 2 designs a week with a free account</li>
+            <li>✓ 2 free trial designs, no account</li>
+            <li>✓ Then 1 design a week with a free account</li>
             <li>✓ Real product matching included</li>
             <li>✓ Keep your own furniture</li>
             <li>✓ No watermark and no card needed</li>
@@ -97,8 +97,8 @@ export default function Plans() {
           </div>
           <p className="plan-note">{yearly ? "About $37.42 a month" : "Or $449 a year, about two months free"}</p>
           <ul>
-            <li>✓ 300 designs a month</li>
-            <li>✓ Lowest cost per design, about 15 cents each on monthly billing</li>
+            <li>✓ 200 designs a month</li>
+            <li>✓ Lowest cost per design, about 23 cents each on monthly billing</li>
             <li>✓ Commercial use for your business</li>
             <li>✓ Everything in Gold</li>
           </ul>
@@ -106,7 +106,7 @@ export default function Plans() {
         </div>
       </div>
       <p style={{ textAlign: "center", color: "var(--muted)", fontSize: 14, marginTop: 22, lineHeight: 1.65 }}>
-        Secure checkout by Stripe. Prices in Canadian dollars at checkout. Sign in first with the email you want your plan added to. Saved projects stay on the device you saved them on and do not sync to other devices yet. No weekly plans. No trial traps. Cancel anytime.
+        Secure checkout by Stripe. Prices in Canadian dollars at checkout. Sign in first with the email you want your plan added to. Saving and downloads are included with Gold and Premium and are open to every signed in account right now while paid plan activation is being finished. Saved projects stay on the device you saved them on and do not sync to other devices yet. No weekly plans. No trial traps. Cancel anytime.
       </p>
     </section>
   );

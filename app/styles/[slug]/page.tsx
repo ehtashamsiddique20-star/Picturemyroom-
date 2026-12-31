@@ -48,8 +48,8 @@ export default function StylePage({ params }: { params: { slug: string } }) {
       <h2>How PictureMyRoom does {style.name} design</h2>
       <p>{style.how}</p>
       <p>
-        Plans stay simple. Your first 5 designs are free with no account, then 2 designs a week with a free account.
-        Gold is $25 a month or $249 a year for 100 designs a month. Premium is $45 a month or $449 a year for 300 designs a month.
+        Plans stay simple. Your first 2 designs are free with no account, then 1 design a week with a free account.
+        Gold is $25 a month or $249 a year for 100 designs a month. Premium is $45 a month or $449 a year for 200 designs a month.
         See <a href="/#plans">plans and prices</a> for full details.
       </p>
       <p style={{ marginTop: 28 }}>

@@ -22,7 +22,7 @@ export default function About() {
       <h2>Who runs PictureMyRoom</h2>
       <p>PictureMyRoom is operated by Picture My Room in Nova Scotia, Canada. Questions, corrections and product suggestions are welcome at contact@picturemyroom.com. You can also read our <a href="/privacy">privacy policy and affiliate disclosure</a> to see how photos, links and commissions are handled.</p>
       <p>Explore <a href="/styles">interior design styles</a>, read our <a href="/guides">room design guides</a>, or compare <a href="/#plans">plans and prices</a>.</p>
-      <p style={{ marginTop: 28 }}><a className="cta" href="/studio">Try 5 free designs</a></p>
+      <p style={{ marginTop: 28 }}><a className="cta" href="/studio">Try 2 free designs</a></p>
     </main>
   );
 }

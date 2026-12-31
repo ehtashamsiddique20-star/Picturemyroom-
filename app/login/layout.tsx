@@ -7,7 +7,7 @@ import Breadcrumbs from "../Breadcrumbs";
 export const metadata: Metadata = {
   ...pageMetadata({
     title: "Sign In or Create Your Free Account",
-    description: "Sign in to PictureMyRoom or create a free account. Your first 5 designs are free with no account, then 2 designs a week with a free account. No card required.",
+    description: "Sign in to PictureMyRoom or create a free account. Your first 2 designs are free with no account, then 1 design a week with a free account. No card required.",
     path: "/login",
     keywords: ["PictureMyRoom sign in", "PictureMyRoom account"],
   }),

@@ -16,7 +16,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: "AI Interior Design From Your Room Photo | PictureMyRoom", template: "%s | PictureMyRoom" },
-  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in about a minute, and shop real furniture inside your budget. First 5 designs free.",
+  description: "Free AI interior designer for Canada and the US. Upload a room photo, get a redesign in about a minute, and shop real furniture inside your budget. First 2 designs free.",
   keywords: ["AI interior design", "AI room redesign", "room redesign from photo", "AI interior designer Canada", "shoppable furniture", "budget room makeover", "virtual room designer"],
   applicationName: SITE_NAME,
   authors: [{ name: "Picture My Room", url: SITE_URL }],
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     : { index: false, follow: false },
   openGraph: {
     title: "AI Interior Design From Your Room Photo | PictureMyRoom",
-    description: "Upload a room photo, see your own room redesigned, and shop real furniture matched to the picture inside your budget. First 5 designs free.",
+    description: "Upload a room photo, see your own room redesigned, and shop real furniture matched to the picture inside your budget. First 2 designs free.",
     url: SITE_URL,
     siteName: SITE_NAME,
     locale: "en_CA",
@@ -83,11 +83,11 @@ const siteJsonLd = {
       inLanguage: "en-CA",
       description: "AI interior design from your room photo, with real furniture matched to the design inside your budget. Made for Canada and the United States.",
       offers: [
-        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "CAD", description: "5 free trial designs with no account, then 2 designs a week with a free account." },
+        { "@type": "Offer", name: "Free", price: "0", priceCurrency: "CAD", description: "2 free trial designs with no account, then 1 design a week with a free account." },
         { "@type": "Offer", name: "Gold monthly", price: "25", priceCurrency: "CAD", description: "100 designs a month, saved projects on your device and downloads.", priceSpecification: { "@type": "UnitPriceSpecification", price: "25", priceCurrency: "CAD", billingDuration: "P1M" } },
-        { "@type": "Offer", name: "Gold yearly", price: "249", priceCurrency: "CAD", description: "100 designs a month, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "249", priceCurrency: "CAD", billingDuration: "P1Y" } },
-        { "@type": "Offer", name: "Premium monthly", price: "45", priceCurrency: "CAD", description: "300 designs a month, pro features and commercial use.", priceSpecification: { "@type": "UnitPriceSpecification", price: "45", priceCurrency: "CAD", billingDuration: "P1M" } },
-        { "@type": "Offer", name: "Premium yearly", price: "449", priceCurrency: "CAD", description: "300 designs a month, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "449", priceCurrency: "CAD", billingDuration: "P1Y" } },
+        { "@type": "Offer", name: "Gold yearly", price: "249", priceCurrency: "CAD", description: "100 designs a month, saved projects on your device, downloads, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "249", priceCurrency: "CAD", billingDuration: "P1Y" } },
+        { "@type": "Offer", name: "Premium monthly", price: "45", priceCurrency: "CAD", description: "200 designs a month, saved projects on your device, downloads and commercial use.", priceSpecification: { "@type": "UnitPriceSpecification", price: "45", priceCurrency: "CAD", billingDuration: "P1M" } },
+        { "@type": "Offer", name: "Premium yearly", price: "449", priceCurrency: "CAD", description: "200 designs a month, saved projects on your device, downloads, commercial use, allowance resets monthly.", priceSpecification: { "@type": "UnitPriceSpecification", price: "449", priceCurrency: "CAD", billingDuration: "P1Y" } },
       ],
     },
   ],
@@ -115,7 +115,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div id="main">{children}</div>
         <footer className="site-footer">
           <span className="footer-brand">PictureMyRoom</span>
-          <span>AI interior design from your room photo, made for Canada and the US. Your first 5 designs are free with no account, then 2 free designs a week with a free account. No card required.</span>
+          <span>AI interior design from your room photo, made for Canada and the US. Your first 2 designs are free with no account, then 1 free design a week with a free account. No card required.</span>
           <nav className="footer-links" aria-label="Footer">
             <a href="/studio">Design Studio</a>{" · "}
             <a href="/styles">Interior design styles</a>{" · "}

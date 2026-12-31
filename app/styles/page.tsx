@@ -6,7 +6,7 @@ import { SITE_URL } from "../seo";
 
 export const metadata = pageMetadata({
   title: "Interior Design Styles You Can Try on Your Room",
-  description: "Nine interior design styles you can preview on your own room photo, from Warm Minimalist and South Asian to Scandinavian, Boho and Industrial. First 5 designs free.",
+  description: "Nine interior design styles you can preview on your own room photo, from Warm Minimalist and South Asian to Scandinavian, Boho and Industrial. First 2 designs free.",
   path: "/styles",
   keywords: ["interior design styles", "room style ideas", "AI interior design styles", "home decor styles Canada"],
 });
@@ -32,7 +32,7 @@ export default function StylesIndex() {
           <span className="kicker">Styles</span>
           <h1>Interior design styles for your room</h1>
         </div>
-        <p>Pick a style, read what makes it work, then see it in your own room. Upload one photo in the Studio and your first 5 designs are free with no account.</p>
+        <p>Pick a style, read what makes it work, then see it in your own room. Upload one photo in the Studio and your first 2 designs are free with no account.</p>
       </div>
       <div className="styles-grid">
         {STYLES.map((s) => (

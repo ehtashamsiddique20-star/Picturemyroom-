@@ -1,12 +1,12 @@
 // Pure budget guardrail rules. Kept free of imports so the test script can
 // run these exact rules with mocked counts and no paid API calls.
 
-export const GLOBAL_DAILY_CAP = 30;
+export const GLOBAL_DAILY_CAP = 20;
 export const PLAN_LIMITS = {
-  trial: 5,
-  free: 2,
+  trial: 2,
+  free: 1,
   gold: 100,
-  premium: 300,
+  premium: 200,
 } as const;
 
 export type GuardrailPlan = keyof typeof PLAN_LIMITS;

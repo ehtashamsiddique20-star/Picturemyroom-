@@ -48,7 +48,10 @@ for (const phrase of [
   "Shop {shoppingPieces.length} pieces, numbers 1 to {shoppingPieces.length}",
   "Not marked on the picture. Tap to shop.",
   "The one in your design",
-  "Similar alternatives are labelled clearly",
+  "Closest real matches are labelled Closest real match",
+  "never promise a pictured piece is 100 percent identical",
+  "Your first 2 designs are free",
+  "Then 1 design a week",
 ]) {
   assert.ok(studio.includes(phrase), `Studio missing: ${phrase}`);
 }

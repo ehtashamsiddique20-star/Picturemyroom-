@@ -40,10 +40,11 @@ const isolated = selectProductReferences(
 assert.equal(isolated[0].imageUrl, "https://cdn.example.com/sofa-cutout.png");
 
 // Owner gate.
-assert.equal(resolveRenderEngine("bria-exact", true), "bria-exact");
+assert.equal(resolveRenderEngine("bria-exact", true), "seedream");
+assert.equal(resolveRenderEngine("bria-exact", true, true), "bria-exact");
 assert.equal(resolveRenderEngine("bria-exact", false), "seedream");
 assert.equal(resolveRenderEngine("bria-exact", undefined), "seedream");
-assert.equal(resolveRenderEngine("nano-banana-pro", true), "nano-banana-pro");
+assert.equal(resolveRenderEngine("nano-banana-pro", true), "seedream");
 
 // Coordinates are pixels, inside canvas, occlusion order rug before
 // coffee table and sofa before armchair.
@@ -231,7 +232,7 @@ function mockBriaFal({ unchangedFirstBatch = false, unchangedAlways = false } = 
 
 // Route and Studio wiring.
 const route = readFileSync(new URL("../app/api/render/route.ts", import.meta.url), "utf8");
-assert.ok(route.includes("resolveRenderEngine(engine, reservation.usage.owner === true)"));
+assert.ok(route.includes("ALLOW_EXPENSIVE_EXACT_TEST"));
 assert.ok(route.includes("submitBriaExact"));
 assert.ok(route.includes("emptyRoomPrompt"));
 assert.ok(route.includes("Remove every movable item"));
@@ -243,10 +244,10 @@ assert.ok(route.includes("verifyImageBytes: true"));
 assert.equal(route.split("reserveDesign(").length - 1, 1, "one reservation covers Bria and fallback");
 
 const studio = readFileSync(new URL("../app/studio/page.tsx", import.meta.url), "utf8");
-assert.ok(studio.includes("Bria Exact test · about US$0.45"));
+assert.ok(!studio.includes("Bria Exact test"), "Bria button removed to prevent accidental spend");
 assert.ok(studio.includes("Bria embedded ${embeddedCount} of ${shoppingPieces.length} exact pieces"));
-assert.ok(studio.includes('runDesign({ engine: "bria-exact" })'));
+assert.ok(!studio.includes('engine: "bria-exact"'), "Studio never sends Bria engine");
 assert.ok(studio.includes('data.renderMode === "bria-exact"'));
-assert.ok(studio.includes("opts?.engine && usage?.owner"));
+
 
 console.log("bria-exact tests passed");

@@ -249,16 +249,19 @@ export function buildNanoBananaProPayload(req: RenderRequest, refs: ProductRefer
   };
 }
 
-// The expensive exact test is owner only. The route passes the owner
-// flag from the server reservation, never a client claim. Every other
-// request stays on the normal Seedream path and guardrails.
+// Expensive exact tests are off by default. Tash rejected the
+// US$0.45 design cost on 2026-12-31. They run only for a verified
+// owner AND when the server environment explicitly sets
+// ALLOW_EXPENSIVE_EXACT_TEST=1. Every other request stays on the
+// normal Seedream path, about US$0.04, and normal guardrails.
 export type RenderEngine = "bria-exact" | "nano-banana-pro" | "seedream";
 
 export function resolveRenderEngine(
   requested: unknown,
-  owner: boolean
+  owner: boolean,
+  allowExpensiveExactTest = false
 ): RenderEngine {
-  if (!owner) return "seedream";
+  if (!owner || !allowExpensiveExactTest) return "seedream";
   if (requested === "bria-exact") return "bria-exact";
   if (requested === "nano-banana-pro") return "nano-banana-pro";
   return "seedream";

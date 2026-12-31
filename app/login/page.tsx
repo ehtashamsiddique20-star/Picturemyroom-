@@ -143,7 +143,7 @@ export default function Login() {
   return (
     <main className="auth-wrap"><div className="auth-card">
       <h1>{mode === "in" ? "Sign in" : "Create your free account"}</h1>
-      <p>Your account keeps your room designs together. Your first 5 designs are free with no account. A free account then gives you 2 designs a week. No card is required.</p>
+      <p>Your account keeps your room designs together. Your first 2 designs are free with no account. A free account then gives you 1 design a week. No card is required.</p>
       {recovery ? (
         <div>
           <p><strong>Choose a new password.</strong> Then go to the Studio.</p>
@@ -188,7 +188,7 @@ export default function Login() {
           </p>
         </div>
       )}
-      <p style={{ marginTop: 16, fontSize: 14 }}>By continuing you agree to our <a href="/privacy">privacy policy and affiliate disclosure</a>. New to PictureMyRoom? <a href="/studio">Try 5 free designs</a> with no account.</p>
+      <p style={{ marginTop: 16, fontSize: 14 }}>By continuing you agree to our <a href="/privacy">privacy policy and affiliate disclosure</a>. New to PictureMyRoom? <a href="/studio">Try 2 free designs</a> with no account.</p>
       {message ? <p role="status" style={{ marginTop: 16 }}>{message}</p> : null}
     </div></main>
   );

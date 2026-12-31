@@ -67,6 +67,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "That photo could not be read. Please try a different photo." }, { status: 400 });
   if (imageUrl.length > 6000000)
     return NextResponse.json({ error: "That photo is too large. Please use a smaller photo." }, { status: 413 });
+  // Reject expensive engines before any reservation or paid call.
+  // Default off protects Tash from accidental US$0.15 to US$0.45 spend.
+  if (
+    (engine === "nano-banana-pro" || engine === "bria-exact") &&
+    process.env.ALLOW_EXPENSIVE_EXACT_TEST !== "1"
+  )
+    return NextResponse.json(
+      { error: "That expensive design test is turned off. Please use the standard design." },
+      { status: 403 }
+    );
 
   // Catalogue guidance: each planned real product is named with its
   // colour, material and shape traits and a placement rule, so the
@@ -138,7 +148,7 @@ export async function POST(req: NextRequest) {
   fullPrompt = `${fullPrompt} ${exactProductLockPrompt(validPicks)} ${roomPreservationPrompt()}`;
 
   // Budget guardrail. Reserve before any paid fal.ai call. This enforces
-  // the 30 a day global cap and the exact plan allowance, and fails closed
+  // the 20 a day global cap and the exact plan allowance, and fails closed
   // if the counter store cannot be reached.
   const reserveStartedAt = Date.now();
   const reservation = await reserveDesign(req, deviceId);
@@ -166,11 +176,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `${error}${suffix}`, usage: reservation.usage }, { status });
   };
 
-  // Exact Pro test gate. Owner comes only from the server reservation
-  // after verified account checks. A non owner asking for Nano is
-  // ignored and stays on Seedream, so no visitor can spend the test
-  // budget or bypass normal guardrails.
-  const renderEngine = resolveRenderEngine(engine, reservation.usage.owner === true);
+  // Expensive exact tests are disabled unless the server environment
+  // explicitly allows them. The route rejects those engines below
+  // before reservation, and this resolver is the second lock.
+  const renderEngine = resolveRenderEngine(
+    engine,
+    reservation.usage.owner === true,
+    process.env.ALLOW_EXPENSIVE_EXACT_TEST === "1"
+  );
   const useNano = renderEngine === "nano-banana-pro";
   const useBria = renderEngine === "bria-exact";
 
@@ -257,7 +270,7 @@ export async function POST(req: NextRequest) {
         // be presented as a finished exact design or quietly replaced.
         console.info("[render] mode=bria-exact stage=failed status=honest-failure");
         return fail(
-          "Exact placement could not put every real product into your room, so no exact design was shown. Please tap Bria Exact test again.",
+          "Exact placement could not put every real product into your room, so no exact design was shown. Please use the standard design.",
           502
         );
       }

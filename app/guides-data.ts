@@ -61,7 +61,7 @@ export const GUIDES: Guide[] = [
         heading: "Preview before you buy",
         paragraphs: [
           "Before you buy anything, take a photo and try the layout in the PictureMyRoom Studio. Seeing the same room with a smaller sofa or a lighter rug is faster than guessing from measurements alone.",
-          "Your first 5 designs are free with no account. Set your total budget and the plan stays inside it, with real products matched to the picture.",
+          "Your first 2 designs are free with no account. Set your total budget and the plan stays inside it, with real products matched to the picture.",
         ],
       },
     ],
@@ -115,7 +115,7 @@ export const GUIDES: Guide[] = [
         heading: "Plan the whole room before spending",
         paragraphs: [
           "PictureMyRoom is built around this idea. Enter your total, such as $500, $1,000 or $2,000, and the design is planned to stay inside that ceiling.",
-          "Tap any numbered item to see the exact product in your design first, with similar alternatives labelled after it. Prices are real, so you can decide with full information.",
+          "Tap any numbered item to see the exact planned product first when style compatible, or a labelled closest real match. Prices are real, so you can decide with full information.",
         ],
       },
     ],
@@ -169,7 +169,7 @@ export const GUIDES: Guide[] = [
         heading: "See it in your own room first",
         paragraphs: [
           "Choose Warm Minimalist in the PictureMyRoom Studio and upload your room photo. You will see your own room in the style, with real pieces matched to the picture and prices shown before you decide.",
-          "Your first 5 designs are free with no account. A free account then gives you 2 designs a week.",
+          "Your first 2 designs are free with no account. A free account then gives you 1 design a week.",
         ],
       },
     ],
@@ -223,7 +223,7 @@ export const GUIDES: Guide[] = [
         heading: "Preview the palette in your room",
         paragraphs: [
           "Upload your room photo to PictureMyRoom and try styles with different palettes. Seeing colour in your real light and layout beats guessing from a shop display.",
-          "Tell the Studio colours you love and colours to avoid. Your first 5 designs are free with no account.",
+          "Tell the Studio colours you love and colours to avoid. Your first 2 designs are free with no account.",
         ],
       },
     ],
