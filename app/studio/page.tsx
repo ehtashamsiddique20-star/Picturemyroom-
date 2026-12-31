@@ -471,7 +471,7 @@ export default function Studio() {
   async function runDesign(opts?: {
     styleOverride?: string;
     forced?: { piece: string; product: MatchProduct };
-    engine?: "nano-banana-pro";
+    engine?: "nano-banana-pro" | "bria-exact";
   }) {
     if (!photo || busy) return;
     const forced = opts?.forced;
@@ -520,7 +520,7 @@ export default function Studio() {
       // compared on the same products. Otherwise it plans normally
       // from the same photo and settings shown on screen.
       const reuseCurrentPicks =
-        opts?.engine === "nano-banana-pro" &&
+        (opts?.engine === "nano-banana-pro" || opts?.engine === "bria-exact") &&
         resultFingerprint === snapshotFingerprint &&
         Object.keys(planPicks).length > 0;
       if (reuseCurrentPicks) {
@@ -603,7 +603,13 @@ export default function Studio() {
       setHotspots(hs);
       if (hs.length) setPiece(hs[0].piece);
       else if (accepted.length) setPiece(accepted[0].piece);
-      markNumbers(data.image, accepted, Number(data.imageWidth) || 0, Number(data.imageHeight) || 0);
+      // Bria numbers come from placement coordinates. Do not run
+      // Florence over them and risk drifting a dot to another object.
+      if (data.renderMode === "bria-exact" && hs.length >= accepted.length) {
+        setMarkFailed(false);
+      } else {
+        markNumbers(data.image, accepted, Number(data.imageWidth) || 0, Number(data.imageHeight) || 0);
+      }
       if (forced) {
         // Show the forced product first for its piece in the buy panel.
         setPiece(forced.piece);
@@ -834,6 +840,17 @@ export default function Studio() {
             style={{ marginTop: 12 }}
           >
             Exact Pro test · about US$0.15
+          </button>
+        ) : null}
+        {usage?.owner ? (
+          <button
+            className="cta"
+            type="button"
+            disabled={!photo || busy}
+            onClick={() => runDesign({ engine: "bria-exact" })}
+            style={{ marginTop: 12 }}
+          >
+            Bria Exact test · about US$0.08
           </button>
         ) : null}
         <span id="generate-help-text" className="sr-only">{photo ? "Creates your design from your photo, style and budget." : "Add a photo first to start."}</span>

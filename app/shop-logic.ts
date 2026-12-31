@@ -42,6 +42,8 @@ export type PlanPickInput = {
   colour?: string;
   claim?: "exact" | "closest";
   styleScore?: number;
+  imageUrl?: string;
+  imageKind?: "isolated" | "scene" | "unknown";
 };
 
 export type DetectionBox = {
