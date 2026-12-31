@@ -66,7 +66,7 @@ for (const [name, source] of [
   assert.ok(!/loadingPanel[\s\S]{0,1200}%/.test(source), `${name} loading panel must not show a fake percent`);
 }
 
-assert.ok(studio.includes('setLoadStage(opts?.engine === "bria-exact" ? "placing" : "designing")'));
+assert.ok(studio.includes('setLoadStage("designing")'));
 assert.ok(studio.includes('window.addEventListener("beforeunload", warnBeforeLeaving)'));
 assert.ok(studio.includes("if (!busy && !marking) return;"));
 assert.ok(studio.includes("disabled={!photo || busy}"), "website duplicate create must stay disabled");

@@ -51,8 +51,9 @@ assert.equal(
   "auto"
 );
 
-// Owner gate: only verified owner plus exact engine value can spend.
-assert.equal(resolveRenderEngine("nano-banana-pro", true), "nano-banana-pro");
+// Budget gate: expensive engine needs verified owner AND explicit env opt in.
+assert.equal(resolveRenderEngine("nano-banana-pro", true), "seedream");
+assert.equal(resolveRenderEngine("nano-banana-pro", true, true), "nano-banana-pro");
 assert.equal(resolveRenderEngine("nano-banana-pro", false), "seedream");
 assert.equal(resolveRenderEngine("nano-banana-pro", undefined), "seedream");
 assert.equal(resolveRenderEngine("anything-else", true), "seedream");
@@ -126,7 +127,7 @@ const baseOpts = {
 // Route and Studio wiring: server owner flag decides, button is owner
 // only and labels the test cost, current picks are reused unchanged.
 const route = readFileSync(new URL("../app/api/render/route.ts", import.meta.url), "utf8");
-assert.ok(route.includes("resolveRenderEngine(engine, reservation.usage.owner === true)"));
+assert.ok(route.includes("ALLOW_EXPENSIVE_EXACT_TEST"));
 assert.ok(route.includes("includeClosest: useNano"));
 assert.ok(route.includes("surfacePrompt(styleName)"), "Nano style is surfaces only");
 assert.ok(route.includes("Exact product lock: place exactly one"));
@@ -136,10 +137,7 @@ assert.ok(route.includes("referenceCount: outcome.referenceCount"));
 assert.equal(route.split("reserveDesign(").length - 1, 1, "one reservation covers Nano and fallback");
 
 const studio = readFileSync(new URL("../app/studio/page.tsx", import.meta.url), "utf8");
-assert.ok(studio.includes("{usage?.owner ? ("), "Exact Pro button is owner only");
-assert.ok(studio.includes("Exact Pro test · about US$0.15"));
-assert.ok(studio.includes('runDesign({ engine: "nano-banana-pro" })'));
-assert.ok(studio.includes("reuseCurrentPicks"), "same current picks are reused");
-assert.ok(studio.includes("opts?.engine && usage?.owner"), "client only sends engine for owner");
+assert.ok(!studio.includes("Exact Pro test"), "Exact Pro button removed to prevent accidental spend");
+assert.ok(!studio.includes('engine: "nano-banana-pro"'), "Studio never sends Nano engine");
 
 console.log("nano-banana-pro tests passed");

@@ -92,11 +92,11 @@ assert.equal(
 );
 
 // Everyone else stays capped exactly as before.
-assert.equal(decideReserve({ plan: "trial", identityUsed: 5, globalUsed: 0 }).allowed, false);
-assert.equal(decideReserve({ plan: "trial", identityUsed: 4, globalUsed: 0 }).allowed, true);
-assert.equal(decideReserve({ plan: "free", identityUsed: 2, globalUsed: 0 }).allowed, false);
+assert.equal(decideReserve({ plan: "trial", identityUsed: 2, globalUsed: 0 }).allowed, false);
+assert.equal(decideReserve({ plan: "trial", identityUsed: 1, globalUsed: 0 }).allowed, true);
+assert.equal(decideReserve({ plan: "free", identityUsed: 1, globalUsed: 0 }).allowed, false);
 assert.equal(decideReserve({ plan: "gold", identityUsed: 100, globalUsed: 0 }).allowed, false);
-assert.equal(decideReserve({ plan: "premium", identityUsed: 300, globalUsed: 0 }).allowed, false);
+assert.equal(decideReserve({ plan: "premium", identityUsed: 200, globalUsed: 0 }).allowed, false);
 assert.equal(
   decideReserve({ plan: "premium", identityUsed: 0, globalUsed: GLOBAL_DAILY_CAP }).reason,
   "global_cap"
